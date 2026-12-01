@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Host-side wrapper for NanoPi R28S / AX6S revision-2 builds on Black.
+# Host-side wrapper for NanoPi R28S / AX6S revision-3 builds on Black.
 #
 # Runs prepare (network allowed) and compile (PrivateNetwork=yes) each in its
 # own systemd transient unit under User=krt, fully unprivileged inside.
@@ -46,12 +46,21 @@ case "$arch" in
     *) echo "Unknown --arch: $arch" >&2; exit 2 ;;
 esac
 [[ "$jobs" =~ ^[1-9][0-9]*$ ]] || { echo "Bad --jobs: $jobs" >&2; exit 1; }
+[[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$ ]] || { echo "Bad --id" >&2; exit 1; }
 
 [[ "$(hostname)" == "adler-black-u2" ]] || {
     echo "Refusing: expected host adler-black-u2, got $(hostname)" >&2
     exit 1
 }
-[[ "$task_root" == /tmp/* ]] || { echo "task-root must be under /tmp" >&2; exit 1; }
+task_root=$(readlink -e -- "$task_root")
+sdk_dir=$(readlink -e -- "$sdk_dir")
+# systemd parses BindPaths as whitespace-separated paths with colon options.
+# Resolve first, so /tmp/../home or a symlink cannot expose a protected home.
+for path in "$task_root" "$sdk_dir"; do
+    [[ "$path" =~ ^/tmp/[A-Za-z0-9_./-]+$ ]] || {
+        echo "Build paths must resolve to safe paths below /tmp" >&2; exit 1;
+    }
+done
 [[ -d "$task_root/src/scripts" ]] || { echo "Missing $task_root/src/scripts" >&2; exit 1; }
 [[ "$(stat -c %U "$task_root")" == "krt" ]] || { echo "task-root must be owned by krt" >&2; exit 1; }
 
@@ -63,9 +72,13 @@ else
     work_dir="$task_root/build-mediatek"
 fi
 [[ -f "$sdk_archive" ]] || { echo "SDK archive not found: $sdk_archive" >&2; exit 1; }
+sdk_archive=$(readlink -e -- "$sdk_archive")
+[[ "$sdk_archive" == "$sdk_dir/"* ]] || { echo "SDK archive escapes sdk-dir" >&2; exit 1; }
 
 build_script="$task_root/src/scripts/build-revision-2.sh"
 [[ -x "$build_script" ]] || { echo "Build script not executable: $build_script" >&2; exit 1; }
+build_script=$(readlink -e -- "$build_script")
+[[ "$build_script" == "$task_root/"* ]] || { echo "Build script escapes task-root" >&2; exit 1; }
 
 base_props=(
     "--uid=krt" "--gid=krt"
@@ -97,14 +110,15 @@ run_unit() {
     echo "=== systemd-run $unit ==="
     sudo -n systemd-run --wait --collect --unit="$unit" \
         "${base_props[@]}" "${extra[@]}" \
-        /bin/bash "$@"
+        "$@"
 }
 
 run_unit "prpl-r28s-$id-$arch-prepare" \
-    "$build_script" "$sdk_archive" "$work_dir" "$jobs" prepare
+    /bin/bash "$build_script" "$sdk_archive" "$work_dir" "$jobs" prepare
 
 run_unit "prpl-r28s-$id-$arch-compile" \
     "-p" "PrivateNetwork=yes" \
-    /bin/bash -c "PRPLMESH_REQUIRE_ISOLATION=1 exec /bin/bash '$build_script' '$sdk_archive' '$work_dir' '$jobs' compile"
+    /usr/bin/env PRPLMESH_REQUIRE_ISOLATION=1 \
+    /bin/bash "$build_script" "$sdk_archive" "$work_dir" "$jobs" compile
 
 echo "ISOLATED_BUILD_DONE arch=$arch work_dir=$work_dir"

@@ -279,8 +279,8 @@ R28S обязан показать `aarch64` в `apk --print-arch` и сущес
 
 ```sh
 cd /tmp
-wget -O prplmesh-stock-6.0.1-r2-aarch64_generic.apk \
-  https://github.com/krotname/openwrt-prplmesh-easymesh/releases/download/v1.1.0/prplmesh-stock-6.0.1-r2-aarch64_generic.apk
+wget -O prplmesh-stock-6.0.1-r3-aarch64_generic.apk \
+  https://github.com/krotname/openwrt-prplmesh-easymesh/releases/download/v1.1.0/prplmesh-stock-6.0.1-r3-aarch64_generic.apk
 wget -O SHA256SUMS \
   https://github.com/krotname/openwrt-prplmesh-easymesh/releases/download/v1.1.0/SHA256SUMS
 sha256sum -c SHA256SUMS
@@ -299,7 +299,7 @@ sha256sum -c SHA256SUMS
 ```sh
 cat /etc/apk/repositories.d/distfeeds.list
 apk update
-apk add --allow-untrusted ./prplmesh-stock-6.0.1-r2-aarch64_generic.apk
+apk add --allow-untrusted ./prplmesh-stock-6.0.1-r3-aarch64_generic.apk
 apk list -I 'prplmesh-stock'
 uci -q get prplmesh.config.enabled
 ```
@@ -307,7 +307,7 @@ uci -q get prplmesh.config.enabled
 Последняя команда обязана вывести `0`. Полностью офлайн-вариант:
 
 ```sh
-apk --network=no --allow-untrusted add ./prplmesh-stock-6.0.1-r2-aarch64_generic.apk
+apk --network=no --allow-untrusted add ./prplmesh-stock-6.0.1-r3-aarch64_generic.apk
 ```
 
 Не выполняйте `apk upgrade`.

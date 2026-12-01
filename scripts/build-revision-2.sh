@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Revision-2 reproducible build: prepare (network allowed) + compile.
+# Revision-3 reproducible build: prepare (network allowed) + compile.
 #
 # Split for systemd transient-unit isolation on the build host:
 #   prepare : extract SDK, feeds update/install, defconfig, downloads.
@@ -9,8 +9,8 @@
 #   all     : prepare then compile (for builders that isolate externally).
 #
 # The build itself is fully unprivileged: no sudo, no packet-filter rules, no unshare,
-# no su. Isolation is provided by the caller's systemd-run unit, never by
-# external egress is reachable.
+# no su. The caller provides namespace isolation; the self-check below refuses
+# reachable external egress when PRPLMESH_REQUIRE_ISOLATION=1.
 set -euo pipefail
 
 # FORCE=1 is exported so that every make invocation below — including the
@@ -154,6 +154,12 @@ run_prepare() {
     sed -i -e '/^CONFIG_PACKAGE_prplmesh-stock=/d' \
         -e '/^# CONFIG_PACKAGE_prplmesh-stock is not set$/d' .config
     printf 'CONFIG_PACKAGE_prplmesh-stock=m\n' >> .config
+    # SDK defaults must not select the complete package/kernel closure.
+    for option in ALL ALL_NONSHARED ALL_KMODS; do
+        sed -i -e "/^CONFIG_${option}=/d" \
+            -e "/^# CONFIG_${option} is not set$/d" .config
+        printf '# CONFIG_%s is not set\n' "$option" >> .config
+    done
     # prplMesh links only against the C libraries. The SDK default .config
     # also selects Lua bindings (libubox-lua, libuci-lua, libubus-lua) and
     # OpenSSL engine offloads (libopenssl-afalg, libopenssl-devcrypto), and
@@ -169,6 +175,11 @@ run_prepare() {
     done
     make FORCE=1 defconfig
     grep -qxF 'CONFIG_PACKAGE_prplmesh-stock=m' .config
+    for option in ALL ALL_NONSHARED ALL_KMODS; do
+        if grep -q "^CONFIG_${option}=y$" .config; then
+            echo "Unexpectedly selected SDK closure: $option" >&2; exit 1
+        fi
+    done
     for deselect_pkg in lua lua-examples luac liblua libubox-lua libuci-lua libubus-lua libopenssl-afalg libopenssl-devcrypto; do
         if grep -q "^CONFIG_PACKAGE_${deselect_pkg}=[ym]$" .config; then
             echo "Unexpectedly selected package: $deselect_pkg" >&2
@@ -209,13 +220,17 @@ run_compile() {
     make FORCE=1 -j"$jobs" package/prplmesh-stock/compile
 
     mapfile -t artifacts < <(find bin/packages -type f \
-        -name 'prplmesh-stock-6.0.1-r2.apk' -print | sort)
+        -name 'prplmesh-stock-6.0.1-r3.apk' -print | sort)
     [[ ${#artifacts[@]} -eq 1 ]] || {
-        echo "Expected one Revision 2 APK, got ${#artifacts[@]}" >&2
+        echo "Expected one Revision 3 APK, got ${#artifacts[@]}" >&2
         exit 1
     }
 
-    printf 'BUILD_NETWORK=isolated-during-compile\n'
+    if [[ "$require" == 1 ]]; then
+        printf 'BUILD_NETWORK=external-egress-blocked-selfcheck-passed\n'
+    else
+        printf 'BUILD_NETWORK=isolation-not-required\n'
+    fi
     printf 'EXPECTED_ARCH=%s\n' "$expected_arch"
     printf 'ARTIFACT=%s\n' "${artifacts[0]}"
     sha256sum "${artifacts[0]}"

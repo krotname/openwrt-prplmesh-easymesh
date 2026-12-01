@@ -1,6 +1,6 @@
 #!/bin/sh /etc/rc.common
 
-# These globals are consumed by OpenWrt rc.common.
+# Consumed by /etc/rc.common.
 # shellcheck disable=SC2034
 START=99
 # shellcheck disable=SC2034
@@ -14,57 +14,25 @@ enabled() {
 	[ "$(uci -q get prplmesh.config.enabled)" = "1" ]
 }
 
-hostapd_socket_exists() {
-	[ -S "/var/run/hostapd/$1" ]
-}
-
-prplmesh_executable_exists() {
-	[ -x "$PRPLMESH_DIR/bin/$1" ]
-}
-
-controller_only() {
-	[ "$(uci -q get prplmesh.config.management_mode)" = "Multi-AP-Controller" ]
-}
-
-backhaul_iface_exists() {
-	# shellcheck disable=SC3043
-	local iface="$1"
-	[ -n "$iface" ] && [ -d "/sys/class/net/$iface" ]
-}
-
 preflight() {
-	prplmesh_executable_exists ieee1905_transport || return 1
-	prplmesh_executable_exists beerocks_controller || return 1
-	prplmesh_executable_exists beerocks_agent || return 1
-
-	if controller_only; then
-		# Controller-only (for example NanoPi R28S without radios):
-		# wired backhaul only. The agent binary still runs: with no radio
-		# interfaces and Multi-AP-Controller mode it hosts only the
-		# platform manager that the controller reaches over BML. No hostapd
-		# sockets and no mandatory_interfaces are required.
-		# shellcheck disable=SC3043
-		local backhaul
-		backhaul="$(uci -q get prplmesh.config.backhaul_wire_iface)" || return 1
-		backhaul_iface_exists "$backhaul" || return 1
-		return 0
-	fi
-
-	# BusyBox ash supports local variables; POSIX sh does not specify them.
-	# shellcheck disable=SC3043
-	local mandatory_interfaces interface
-	mandatory_interfaces="$(uci -q get prplmesh.config.mandatory_interfaces)" || return 1
-	[ -n "$mandatory_interfaces" ] || return 1
-	while [ -n "$mandatory_interfaces" ]; do
-		interface="${mandatory_interfaces%%,*}"
-		[ -n "$interface" ] || return 1
-		hostapd_socket_exists "$interface" || return 1
-		[ "$mandatory_interfaces" = "$interface" ] && break
-		mandatory_interfaces="${mandatory_interfaces#*,}"
-	done
+	[ -x "$PRPLMESH_DIR/bin/ieee1905_transport" ] || return 1
+	case "$1" in
+		Multi-AP-Controller|Multi-AP-Controller-and-Agent)
+			[ -x "$PRPLMESH_DIR/bin/beerocks_controller" ] || return 1
+			;;
+	esac
+	case "$1" in
+		Multi-AP-Agent|Multi-AP-Controller-and-Agent)
+			[ -x "$PRPLMESH_DIR/bin/beerocks_agent" ] || return 1
+			[ -S /var/run/hostapd/wl0-ap0 ] || return 1
+			[ -S /var/run/hostapd/wl1-ap0 ] || return 1
+			;;
+	esac
+	return 0
 }
 
 register_process() {
+	# OpenWrt uses BusyBox ash, which supports local variables.
 	# shellcheck disable=SC3043
 	local name="$1"
 	# shellcheck disable=SC3043
@@ -80,16 +48,29 @@ register_process() {
 
 start_service() {
 	enabled || return 0
-	preflight || {
+	# shellcheck disable=SC3043
+	local management_mode
+	management_mode="$(uci -q get prplmesh.config.management_mode)" || return 1
+	case "$management_mode" in
+		Multi-AP-Controller|Multi-AP-Agent|Multi-AP-Controller-and-Agent) ;;
+		*) logger -t prplmesh "unsupported management mode; service left stopped"; return 1 ;;
+	esac
+	preflight "$management_mode" || {
 		logger -t prplmesh "preflight failed; service left stopped"
 		return 1
 	}
 
 	register_process transport "$PRPLMESH_DIR/bin/ieee1905_transport"
-	register_process controller "$PRPLMESH_DIR/bin/beerocks_controller"
-	# The agent always runs: in controller-only mode with no radios it hosts
-	# only the platform manager (BML endpoint for the local controller).
-	register_process agent "$PRPLMESH_DIR/bin/beerocks_agent"
+	case "$management_mode" in
+		Multi-AP-Controller|Multi-AP-Controller-and-Agent)
+			register_process controller "$PRPLMESH_DIR/bin/beerocks_controller"
+			;;
+	esac
+	case "$management_mode" in
+		Multi-AP-Agent|Multi-AP-Controller-and-Agent)
+			register_process agent "$PRPLMESH_DIR/bin/beerocks_agent"
+			;;
+	esac
 }
 
 service_triggers() {

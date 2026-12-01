@@ -1,0 +1,24 @@
+--- a/controller/src/beerocks/bml/internal/bml_internal.cpp
++++ b/controller/src/beerocks/bml/internal/bml_internal.cpp
+@@ -216,8 +216,19 @@
+ 
+     // Connect to the platform manager
+     if (!connect_to_platform()) {
+-        LOG(ERROR) << "connect - connect_to_platform failed!";
+-        return (-BML_RET_CONNECT_FAIL);
++        // A standalone wired controller has no local agent/platform manager.
++        // Only accept this mode after connecting to its existing local UDS.
++        delete m_sockPlatform;
++        m_sockPlatform = nullptr;
++        if (!connect_to_master()) {
++            LOG(ERROR) << "connect - neither platform manager nor local controller is available";
++            return (-BML_RET_CONNECT_FAIL);
++        }
++
++        m_fLocal_Master = true;
++        m_fOnboarding  = false;
++        LOG(INFO) << "Connected to standalone local controller";
++        return (BML_RET_OK);
+     }
+ 
+     /*** get onboarding flag ***/
