@@ -225,3 +225,164 @@ wifi reload
 Полное восстановление через `sysupgrade -r` заменяет системную конфигурацию и
 требует перезагрузки. Применяйте его только как аварийную процедуру с заранее
 проверенным внешним архивом и по официальной инструкции OpenWrt.
+
+
+## Приложение A. NanoPi R28S только контроллер (v1.1.0)
+
+Это приложение описывает FriendlyElec NanoPi R28S в роли проводного
+контроллера EasyMesh для существующих узлов Mercusys. Разделы про AX6S выше
+не меняются и по-прежнему описывают артефакт v1.0.0 `aarch64_cortex-a53`.
+У R28S нет собственного Wi-Fi: он запускает только контроллер, никогда
+агента, и никогда не заменяет `wpad`, `hostapd` или `wpa_supplicant`
+(на этой платформе их нет).
+
+### A.1. Проверка совместимости
+
+| Позиция | Поддерживаемый бинарь релиза |
+|---|---|
+| Роутер | FriendlyElec NanoPi R28S (`friendlyelec,nanopi-r28s`) |
+| Target OpenWrt | `rockchip/armv8` |
+| Архитектура пакета | `aarch64_generic` |
+| Линейка прошивки | FriendlyWrt/OpenWrt серии `25.12.5` |
+| Требуемый бэкхол | проводной `br-lan` |
+| Требуемый режим | `option management_mode 'Multi-AP-Controller'` |
+
+Не ставьте бинарь `aarch64_generic` на AX6S или любой другой роутер,
+архитектуру, релиз OpenWrt или development snapshot. Работайте только по
+проводному управлению и сохраняйте физический доступ для восстановления.
+Сначала эти проверки только на чтение:
+
+```sh
+ubus call system board
+. /etc/os-release
+printf 'release=%s target=%s\n' "$VERSION_ID" "$OPENWRT_BOARD"
+apk --print-arch
+uci show network | grep -E 'device|ports'
+ip link show br-lan
+ls /var/run/hostapd/ 2>/dev/null || echo 'no hostapd (expected)'
+```
+
+Остановитесь при расхождении board name, target, релиза или архитектуры.
+R28S обязан показать `aarch64` в `apk --print-arch` и существующий `br-lan`;
+пустой или отсутствующий `/var/run/hostapd/` — ожидаемое состояние
+только контроллера, а не ошибка.
+
+### A.2. Резервная копия
+
+Та же внешняя процедура из раздела 2, выполненная на R28S: архив скопировать
+на другую машину и сверить SHA-256 до продолжения. Копия только под `/tmp`
+восстановлением не считается.
+
+### A.3. Скачивание и проверка
+
+Команды ниже закрепляют описанный артефакт v1.1.0 (не `latest`):
+
+```sh
+cd /tmp
+wget -O prplmesh-stock-6.0.1-r2-aarch64_generic.apk \
+  https://github.com/krotname/openwrt-prplmesh-easymesh/releases/download/v1.1.0/prplmesh-stock-6.0.1-r2-aarch64_generic.apk
+wget -O SHA256SUMS \
+  https://github.com/krotname/openwrt-prplmesh-easymesh/releases/download/v1.1.0/SHA256SUMS
+sha256sum -c SHA256SUMS
+```
+
+Ожидаемый SHA-256 APK для v1.1.0 (`aarch64_generic`):
+
+```text
+2cc4c3f8e1565cae14fad2bc6dcb11343ba66dbd0e27682983a5785d03f871f4
+```
+
+Не используйте `--allow-untrusted` пока сверка не покажет `OK`.
+
+### A.4. Установка без запуска
+
+```sh
+cat /etc/apk/repositories.d/distfeeds.list
+apk update
+apk add --allow-untrusted ./prplmesh-stock-6.0.1-r2-aarch64_generic.apk
+apk list -I 'prplmesh-stock'
+uci -q get prplmesh.config.enabled
+```
+
+Последняя команда обязана вывести `0`. Полностью офлайн-вариант:
+
+```sh
+apk --network=no --allow-untrusted add ./prplmesh-stock-6.0.1-r2-aarch64_generic.apk
+```
+
+Не выполняйте `apk upgrade`.
+
+### A.5. Конфигурация только контроллера
+
+Отредактируйте `/etc/config/prplmesh` (только контроллер: проводной
+бэкхол, без агента, без сокетов hostapd, без `mandatory_interfaces`):
+
+```sh
+uci set prplmesh.config.management_mode='Multi-AP-Controller'
+uci set prplmesh.config.backhaul_wire_iface='br-lan'
+uci delete prplmesh.config.mandatory_interfaces 2>/dev/null || true
+vi /etc/config/prplmesh
+```
+
+Замените все плейсхолдеры `REPLACE_WITH_SSID`, `key_passphrase` и `key`
+BSS-профилей на нужные значения, затем контрольный прогон:
+
+```sh
+if grep -n 'REPLACE_WITH' /etc/config/prplmesh; then
+    echo 'STOP: unresolved placeholders remain'
+    exit 1
+fi
+uci -q show prplmesh
+uci changes prplmesh
+uci commit prplmesh
+```
+
+Проверки `test -S /var/run/hostapd/...` здесь намеренно нет: у R28S нет
+радио, а init-preflight требует только `ieee1905_transport`,
+`beerocks_controller` и бэкхол `br-lan`.
+
+### A.6. Контролируемый первый запуск
+
+Запуск только из проводной сессии:
+
+```sh
+uci set prplmesh.config.enabled='1'
+uci commit prplmesh
+/etc/init.d/prplmesh enable
+/etc/init.d/prplmesh start
+sleep 5
+/etc/init.d/prplmesh status
+ps w | grep -E '[i]eee1905_transport|[b]eerocks_controller'
+logread -e prplmesh | tail -n 100
+```
+
+Принимайте внедрение только при одновременном выполнении:
+
+- проводная управляющая сессия и обычный LAN-шлюз остаются доступны;
+- `ieee1905_transport` и `beerocks_controller` работают без рестартов,
+  процесс `beerocks_agent` не запускается;
+- мост LAN, DHCP, VLAN/сегментация и доступ только из LAN не меняются;
+  ранее доступные LAN/DIRECT-сервисы отвечают;
+- каждый ожидаемый агент EasyMesh виден как отдельный активный узел
+  с Ethernet-бэкхолом (не беспроводным повторителем);
+- точные SSID/профиль безопасности корректны на всех нужных диапазонах
+  участвующих точек доступа.
+
+Это проверки внедрения, а не заявления про активные 802.11r/FT, MLO или
+бесшовный роуминг. Физические радио- и роуминг-тесты отдельны и считаются
+непроведёнными, пока явно не выполнены.
+
+### A.7. Остановка, удаление, откат
+
+```sh
+uci set prplmesh.config.enabled='0'
+uci commit prplmesh
+/etc/init.d/prplmesh stop
+/etc/init.d/prplmesh disable
+```
+
+Удаление: `apk del prplmesh-stock`. В одном сегменте активен только один
+контроллер EasyMesh: пока включён контроллер R28S, контроллер AX6S обязан
+оставаться выключенным (и наоборот при миграции). Полное восстановление
+системы — проверенным внешним архивом через `sysupgrade -r` как требующая
+перезагрузки аварийная операция.
