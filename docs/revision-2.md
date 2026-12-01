@@ -34,7 +34,9 @@ and hostapd sockets).
 ## Build
 
 On a Linux builder with Bash, Git, GNU Make, `zstd`, `unshare` and the normal
-OpenWrt SDK prerequisites installed:
+OpenWrt SDK prerequisites installed (including the ncurses development
+headers — the SDK `feeds install` step runs a host prerequisite check that
+`FORCE=1` does not bypass in OpenWrt 25.12.5):
 
 ```sh
 ./scripts/build-revision-2.sh openwrt-sdk-25.12.5-mediatek-mt7622_gcc-14.3.0_musl.Linux-x86_64.tar.zst build-output-mediatek 2
@@ -44,8 +46,10 @@ OpenWrt SDK prerequisites installed:
 Each script checks its SDK hash, obtains the exact feed revisions pinned by the
 SDK, downloads all source archives, then disables networking for compilation
 (`unshare -Un --map-auto`: unprivileged user+network namespace; plain `-n`
-alone requires privilege and fails for non-root builders). `FORCE=1` skips only the host ncurses-headers prerequisite
-check; package compile does not need ncurses.
+alone requires privilege and fails for non-root builders). `FORCE=1` is
+exported so every `make` invocation — including the ones spawned internally
+by `./scripts/feeds` — inherits it; it does not replace the real ncurses
+development headers above.
 The package recipe separately verifies the prplMesh archive, hostapd archive,
 unmodified `wpa_ctrl.c` and patched `wpa_ctrl.c` hashes.
 
