@@ -351,20 +351,20 @@ uci commit prplmesh
 sleep 5
 /etc/init.d/prplmesh status
 ps w | grep -E '[i]eee1905_transport|[b]eerocks_(controller|agent)'
-ls -l /tmp/beerocks/uds_platform /tmp/beerocks/uds_controller
+ls -l /tmp/beerocks/uds_controller
+/opt/prplmesh/bin/beerocks_cli -c bml_nw_map_query
 logread -e prplmesh | tail -n 100
 ```
 
-The agent log must contain `running platform manager only` (no radios on
-this box). Both UDS sockets above prove the platform manager and the
-controller are up for the local BML exchange.
+Controller mode starts transport and controller. The local agent remains
+stopped; no platform-manager socket is required. The BML query must connect
+through the controller socket and return `BML_RET_OK`.
 
 Accept the deployment only if all of the following are true:
 
 - the wired management session and the normal LAN gateway remain reachable;
-- `ieee1905_transport`, `beerocks_controller` and `beerocks_agent` remain
-  running without a restart loop; the agent hosts only the platform manager
-  (no radio slave threads);
+- `ieee1905_transport` and `beerocks_controller` remain running without a
+  restart loop; `beerocks_agent` remains stopped;
 - the existing LAN bridge, DHCP, VLANs/segmentation and management-only
   access are unchanged; previously reachable LAN/DIRECT services answer;
 - each expected EasyMesh agent appears as a distinct active node with an

@@ -68,6 +68,15 @@ done
 readelf -h "$extract_root/opt/prplmesh/bin/beerocks_controller" |
     grep -q 'Machine:.*AArch64'
 
+for name in beerocks_agent.conf beerocks_controller.conf framework_logging.conf; do
+    [[ -f "$extract_root/etc/prplmesh/$name" ]]
+    [[ $(stat -c '%a' "$extract_root/etc/prplmesh/$name") == 600 ]]
+    [[ -L "$extract_root/opt/prplmesh/config/$name" ]]
+    [[ $(readlink "$extract_root/opt/prplmesh/config/$name") == "/etc/prplmesh/$name" ]]
+done
+[[ -f "$extract_root/opt/prplmesh/config/version" ]]
+[[ ! -L "$extract_root/opt/prplmesh/config/version" ]]
+
 if find "$extract_root" -type f -printf '%P\n' |
     grep -Eq '(^|/)(wpad|hostapd|wpa_supplicant)([^/]*)$'; then
     echo "Package contains a forbidden replacement Wi-Fi daemon" >&2

@@ -354,19 +354,20 @@ uci commit prplmesh
 sleep 5
 /etc/init.d/prplmesh status
 ps w | grep -E '[i]eee1905_transport|[b]eerocks_(controller|agent)'
-ls -l /tmp/beerocks/uds_platform /tmp/beerocks/uds_controller
+ls -l /tmp/beerocks/uds_controller
+/opt/prplmesh/bin/beerocks_cli -c bml_nw_map_query
 logread -e prplmesh | tail -n 100
 ```
 
-В логе агента обязана быть строка `running platform manager only` (радио
-на этом устройстве нет). Оба сокета выше доказывают, что platform manager
-и контроллер подняты для локального BML-обмена.
+В режиме контроллера запускаются transport и controller. Локальный агент
+остаётся остановленным; сокет platform manager не требуется. Запрос BML
+должен подключаться через сокет контроллера и возвращать `BML_RET_OK`.
 
 Принимайте внедрение только при одновременном выполнении:
 
 - проводная управляющая сессия и обычный LAN-шлюз остаются доступны;
-- `ieee1905_transport`, `beerocks_controller` и `beerocks_agent` работают
-  без рестартов; агент хостит только platform manager (без радио-потоков);
+- `ieee1905_transport` и `beerocks_controller` работают без рестартов;
+  `beerocks_agent` остаётся остановленным;
 - мост LAN, DHCP, VLAN/сегментация и доступ только из LAN не меняются;
   ранее доступные LAN/DIRECT-сервисы отвечают;
 - каждый ожидаемый агент EasyMesh виден как отдельный активный узел

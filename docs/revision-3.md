@@ -30,3 +30,12 @@ isolated task directory, and report the network self-check explicitly. SDK
 defaults for building every package and kernel module are disabled.
 `collect-dist.sh` accepts only a new direct child of the task root and retains
 existing files. Its safety regression test runs in the recipe checks.
+# Configuration updates
+
+Runtime `.conf` files live in `/etc/prplmesh`, where APK preserves local
+changes. Their historical paths under `/opt/prplmesh/config` are symbolic
+links. The pre-install hook migrates regular files from older packages
+without replacing existing `/etc` settings. The build `version` file stays
+in `/opt` and updates with the package. A real R28S reinstall reproduced
+loss of a harmless custom comment before this fix; migration and native
+reinstall acceptance cover the correction.

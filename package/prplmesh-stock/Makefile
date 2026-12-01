@@ -57,6 +57,35 @@ endef
 
 define Package/prplmesh-stock/conffiles
 /etc/config/prplmesh
+/etc/prplmesh/beerocks_agent.conf
+/etc/prplmesh/beerocks_controller.conf
+/etc/prplmesh/framework_logging.conf
+endef
+
+# APK protects modified files under /etc. Migrate legacy /opt configuration
+# before unpacking replaces those regular files with links to /etc/prplmesh.
+define Package/prplmesh-stock/preinst
+#!/bin/sh
+set -eu
+umask 077
+root="$${IPKG_INSTROOT:-}"
+case "$$root" in ''|/*) ;; *) exit 1 ;; esac
+[ ! -L "$$root/etc/prplmesh" ] || exit 1
+mkdir -p "$$root/etc/prplmesh"
+for name in beerocks_agent.conf beerocks_controller.conf framework_logging.conf; do
+	old="$$root/opt/prplmesh/config/$$name"
+	target="$$root/etc/prplmesh/$$name"
+	[ ! -L "$$target" ] || exit 1
+	if [ -e "$$target" ]; then
+		[ -f "$$target" ] || exit 1
+		continue
+	fi
+	if [ -f "$$old" ] && [ ! -L "$$old" ]; then
+		cp "$$old" "$$target"
+		chmod 600 "$$target"
+	fi
+done
+exit 0
 endef
 
 CMAKE_OPTIONS += \
@@ -110,7 +139,12 @@ define Package/prplmesh-stock/install
 	$(CP) $(PKG_INSTALL_DIR)/opt/prplmesh/bin $(1)/opt/prplmesh/
 	$(CP) $(PKG_INSTALL_DIR)/opt/prplmesh/scripts $(1)/opt/prplmesh/
 	$(CP) $(PKG_INSTALL_DIR)/opt/prplmesh/share $(1)/opt/prplmesh/
-	$(CP) $(PKG_INSTALL_DIR)/opt/prplmesh/config $(1)/opt/prplmesh/
+	$(INSTALL_DIR) $(1)/opt/prplmesh/config $(1)/etc/prplmesh
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/opt/prplmesh/config/version $(1)/opt/prplmesh/config/version
+	$(INSTALL_CONF) $(PKG_INSTALL_DIR)/opt/prplmesh/config/*.conf $(1)/etc/prplmesh/
+	$(LN) /etc/prplmesh/beerocks_agent.conf $(1)/opt/prplmesh/config/beerocks_agent.conf
+	$(LN) /etc/prplmesh/beerocks_controller.conf $(1)/opt/prplmesh/config/beerocks_controller.conf
+	$(LN) /etc/prplmesh/framework_logging.conf $(1)/opt/prplmesh/config/framework_logging.conf
 	$(CP) $(PKG_INSTALL_DIR)/opt/prplmesh/lib/*.so* $(1)/usr/lib/
 	$(INSTALL_BIN) ./files/prplmesh.init $(1)/etc/init.d/prplmesh
 	$(INSTALL_CONF) ./files/prplmesh.config $(1)/etc/config/prplmesh

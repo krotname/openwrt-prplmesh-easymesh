@@ -38,4 +38,5 @@ fi
 bash "$script_dir/controller-mode.sh"
 bash "$script_dir/isolated-build-wrapper.sh"
 bash "$script_dir/collect-dist-safety.sh"
+bash "$script_dir/config-migration.sh"
 printf 'REVISION_3_RECIPE=PASS\n'
