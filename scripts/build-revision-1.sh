@@ -2,19 +2,26 @@
 set -euo pipefail
 
 usage() {
-    echo "Usage: $0 OPENWRT_SDK_ARCHIVE WORK_DIR [JOBS]" >&2
+    echo "Usage: $0 OPENWRT_SDK_ARCHIVE WORK_DIR [JOBS] [build|prepare]" >&2
     exit 2
 }
 
-[[ $# -ge 2 && $# -le 3 ]] || usage
+[[ $# -ge 2 && $# -le 4 ]] || usage
 
 sdk_archive=$1
 work_dir=$2
 jobs=${3:-2}
+mode=${4:-build}
+[[ "$mode" == build || "$mode" == prepare ]] || usage
 sdk_sha256=0bd25a391256dbe9ad1f9c6f313364b1f9eddcc0e280c829d644034981ad8306
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 repo_root=$(cd -- "$script_dir/.." && pwd)
 package_dir="$repo_root/package/prplmesh-stock"
+
+python3 -c 'import yaml.constructor' || {
+    echo "Python 3 with PyYAML is required by the prplMesh TLVF generator" >&2
+    exit 1
+}
 
 [[ -f "$sdk_archive" ]] || { echo "SDK archive not found: $sdk_archive" >&2; exit 1; }
 [[ ! -e "$work_dir" ]] || { echo "WORK_DIR already exists: $work_dir" >&2; exit 1; }
@@ -32,33 +39,47 @@ sdk=${sdk_roots[0]}
 
 cd "$sdk"
 ./scripts/feeds update base
-for dependency in libjson-c libnl libubox openssl ubus uci; do
+for dependency in libjson-c libnl libubox lua openssl ubus uci zlib cryptodev-linux; do
     ./scripts/feeds install -p base "$dependency"
 done
 cp -a -- "$package_dir" package/prplmesh-stock
 
-make defconfig
-sed -i -e '/^CONFIG_PACKAGE_prplmesh-stock=/d' \
-       -e '/^# CONFIG_PACKAGE_prplmesh-stock is not set$/d' .config
-printf 'CONFIG_PACKAGE_prplmesh-stock=m\n' >> .config
+cat > .config <<'CONFIG'
+# CONFIG_ALL is not set
+# CONFIG_ALL_NONSHARED is not set
+# CONFIG_ALL_KMODS is not set
+# CONFIG_SIGNED_PACKAGES is not set
+CONFIG_TARGET_mediatek=y
+CONFIG_TARGET_mediatek_mt7622=y
+CONFIG_PACKAGE_prplmesh-stock=m
+CONFIG
 make defconfig
 grep -qxF 'CONFIG_PACKAGE_prplmesh-stock=m' .config
 
 make package/libjson-c/download \
      package/libnl/download \
      package/libubox/download \
+     package/lua/download \
+     package/zlib/download \
+     package/cryptodev-linux/download \
      package/openssl/download \
      package/ubus/download \
      package/uci/download \
      package/prplmesh-stock/download
 
+if [[ "$mode" == prepare ]]; then
+    printf 'PREPARED_SDK=%s\n' "$sdk"
+    echo 'Run make -j<JOBS> package/prplmesh-stock/compile inside a container with --network=none.'
+    exit 0
+fi
+
 command -v unshare >/dev/null
 unshare -n make -j"$jobs" package/prplmesh-stock/compile
 
 mapfile -t artifacts < <(find bin/packages -type f \
-    -name 'prplmesh-stock-6.0.1-r1.apk' -print | sort)
+    -name 'prplmesh-stock-6.0.1-r2.apk' -print | sort)
 [[ ${#artifacts[@]} -eq 1 ]] || {
-    echo "Expected one Revision 1 APK, got ${#artifacts[@]}" >&2
+    echo "Expected one current-recipe APK, got ${#artifacts[@]}" >&2
     exit 1
 }
 

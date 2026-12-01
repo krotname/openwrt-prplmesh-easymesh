@@ -12,10 +12,18 @@ enabled() {
 
 preflight() {
 	[ -x "$PRPLMESH_DIR/bin/ieee1905_transport" ] || return 1
-	[ -x "$PRPLMESH_DIR/bin/beerocks_controller" ] || return 1
-	[ -x "$PRPLMESH_DIR/bin/beerocks_agent" ] || return 1
-	[ -S /var/run/hostapd/wl0-ap0 ] || return 1
-	[ -S /var/run/hostapd/wl1-ap0 ] || return 1
+	case "$1" in
+		Multi-AP-Controller|Multi-AP-Controller-and-Agent)
+			[ -x "$PRPLMESH_DIR/bin/beerocks_controller" ] || return 1
+			;;
+	esac
+	case "$1" in
+		Multi-AP-Agent|Multi-AP-Controller-and-Agent)
+			[ -x "$PRPLMESH_DIR/bin/beerocks_agent" ] || return 1
+			[ -S /var/run/hostapd/wl0-ap0 ] || return 1
+			[ -S /var/run/hostapd/wl1-ap0 ] || return 1
+			;;
+	esac
 	return 0
 }
 
@@ -33,14 +41,28 @@ register_process() {
 
 start_service() {
 	enabled || return 0
-	preflight || {
+	local management_mode
+	management_mode="$(uci -q get prplmesh.config.management_mode)" || return 1
+	case "$management_mode" in
+		Multi-AP-Controller|Multi-AP-Agent|Multi-AP-Controller-and-Agent) ;;
+		*) logger -t prplmesh "unsupported management mode; service left stopped"; return 1 ;;
+	esac
+	preflight "$management_mode" || {
 		logger -t prplmesh "preflight failed; service left stopped"
 		return 1
 	}
 
 	register_process transport "$PRPLMESH_DIR/bin/ieee1905_transport"
-	register_process controller "$PRPLMESH_DIR/bin/beerocks_controller"
-	register_process agent "$PRPLMESH_DIR/bin/beerocks_agent"
+	case "$management_mode" in
+		Multi-AP-Controller|Multi-AP-Controller-and-Agent)
+			register_process controller "$PRPLMESH_DIR/bin/beerocks_controller"
+			;;
+	esac
+	case "$management_mode" in
+		Multi-AP-Agent|Multi-AP-Controller-and-Agent)
+			register_process agent "$PRPLMESH_DIR/bin/beerocks_agent"
+			;;
+	esac
 }
 
 service_triggers() {
