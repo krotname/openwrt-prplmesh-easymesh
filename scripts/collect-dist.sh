@@ -9,6 +9,7 @@
 # Usage: scripts/collect-dist.sh TASK_ROOT DIST_DIR
 #   TASK_ROOT contains build-rockchip/ and build-mediatek/ (WORK_DIRs created
 #   by scripts/build-revision-2.sh prepare) and src/ (this repository).
+#   DIST_DIR must be a new direct child of TASK_ROOT; existing files are retained.
 set -euo pipefail
 
 [[ $# -eq 2 ]] || {
@@ -16,7 +17,7 @@ set -euo pipefail
     exit 2
 }
 
-task_root=$(readlink -m "$1")
+task_root=$(readlink -e "$1")
 dist=$(readlink -m "$2")
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 repo_root=$(cd -- "$script_dir/.." && pwd)
@@ -25,8 +26,14 @@ verify_script="$repo_root/scripts/verify-revision-2.sh"
 [[ -d "$task_root" ]] || { echo "TASK_ROOT missing: $task_root" >&2; exit 1; }
 [[ -f "$verify_script" ]] || { echo "Verify script missing: $verify_script" >&2; exit 1; }
 
-rm -rf -- "$dist"
-mkdir -p "$dist"
+[[ "${dist%/*}" == "$task_root" && "$dist" != "$task_root" ]] || {
+    echo "DIST_DIR must be a new direct child of TASK_ROOT" >&2; exit 1;
+}
+[[ ! -e "$dist" && ! -L "$2" ]] || {
+    echo "DIST_DIR already exists; choose a new directory" >&2; exit 1;
+}
+# Atomic creation also refuses a destination created concurrently.
+mkdir -- "$dist"
 
 for spec in "rockchip:aarch64_generic" "mediatek:aarch64_cortex-a53"; do
     arch_dir=${spec%%:*}

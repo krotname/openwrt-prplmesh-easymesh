@@ -37,4 +37,5 @@ fi
 (cd "$repo_root" && sha256sum -c SOURCE-SHA256SUMS.txt)
 bash "$script_dir/controller-mode.sh"
 bash "$script_dir/isolated-build-wrapper.sh"
+bash "$script_dir/collect-dist-safety.sh"
 printf 'REVISION_3_RECIPE=PASS\n'

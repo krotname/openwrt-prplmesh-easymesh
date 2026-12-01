@@ -24,3 +24,9 @@ Verification is `bash tests/verify-recipe.sh` plus
 `bash tests/controller-mode.sh`, patch fuzz check, shellcheck, and the
 per-arch `collect-dist.sh` / `verify-revision-2.sh` artifact checks (now
 expecting `6.0.1-r3`).
+
+Build helpers now pass compile arguments directly, reject paths escaping the
+isolated task directory, and report the network self-check explicitly. SDK
+defaults for building every package and kernel module are disabled.
+`collect-dist.sh` accepts only a new direct child of the task root and retains
+existing files. Its safety regression test runs in the recipe checks.

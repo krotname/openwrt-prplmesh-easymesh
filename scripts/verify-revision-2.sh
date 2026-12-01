@@ -46,6 +46,8 @@ trap 'rm -rf -- "$extract_root"' EXIT
 
 cmp -s "$repo_root/package/prplmesh-stock/files/prplmesh.config" \
     "$extract_root/etc/config/prplmesh"
+cmp -s "$repo_root/package/prplmesh-stock/files/prplmesh.init" \
+    "$extract_root/etc/init.d/prplmesh"
 grep -q "option enabled '0'" "$extract_root/etc/config/prplmesh"
 grep -q "option ssid 'REPLACE_WITH_SSID'" "$extract_root/etc/config/prplmesh"
 grep -q "option key_passphrase 'REPLACE_WITH_A_STRONG_PASSWORD'" \
@@ -63,6 +65,8 @@ required=(
 for path in "${required[@]}"; do
     [[ -f "$extract_root/$path" ]] || { echo "Missing payload: $path" >&2; exit 1; }
 done
+readelf -h "$extract_root/opt/prplmesh/bin/beerocks_controller" |
+    grep -q 'Machine:.*AArch64'
 
 if find "$extract_root" -type f -printf '%P\n' |
     grep -Eq '(^|/)(wpad|hostapd|wpa_supplicant)([^/]*)$'; then
