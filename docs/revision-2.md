@@ -33,7 +33,8 @@ and hostapd sockets).
 
 ## Build
 
-On a Linux builder with Bash, Git, GNU Make, `zstd`, `unshare` and the normal
+On a Linux builder with Bash, Git, GNU Make, `zstd`, `sudo`/`iptables` (for the
+temporary per-UID egress guard) and the normal
 OpenWrt SDK prerequisites installed (including the ncurses development
 headers — the SDK `feeds install` step runs a host prerequisite check that
 `FORCE=1` does not bypass in OpenWrt 25.12.5):
@@ -44,9 +45,15 @@ headers — the SDK `feeds install` step runs a host prerequisite check that
 ```
 
 Each script checks its SDK hash, obtains the exact feed revisions pinned by the
-SDK, downloads all source archives, then disables networking for compilation
-(`unshare -Un --map-auto`: unprivileged user+network namespace; plain `-n`
-alone requires privilege and fails for non-root builders). `FORCE=1` is
+SDK and downloads all source archives, including the implicit toolchain and
+kernel chain. The compile phase then runs with external egress blocked by a
+temporary per-UID firewall guard (`scripts/netguard-iptables.sh on`,
+loopback stays allowed: the SDK's own fakeroot daemon needs TCP to
+127.0.0.1, and this class of builder drops all capabilities inside
+unprivileged user namespaces, so a network namespace with the loopback down
+cannot package). The build script refuses to compile unless the guard is
+active (`PRPLMESH_NETGUARD=iptables` plus a live rule check); the compile
+itself stays fully unprivileged. `FORCE=1` is
 exported so every `make` invocation — including the ones spawned internally
 by `./scripts/feeds` — inherits it; it does not replace the real ncurses
 development headers above.

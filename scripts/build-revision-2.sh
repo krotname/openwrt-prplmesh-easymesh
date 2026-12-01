@@ -92,8 +92,25 @@ make FORCE=1 package/libjson-c/download \
 make FORCE=1 package/toolchain/download \
      package/kernel/linux/download
 
-command -v unshare >/dev/null
-unshare -Un --map-auto make FORCE=1 -j"$jobs" package/prplmesh-stock/compile
+command -v sudo >/dev/null
+command -v iptables >/dev/null
+# Compile phase must run with external egress already blocked (see
+# scripts/netguard-iptables.sh): the SDK's own fakeroot daemon talks TCP to
+# 127.0.0.1, so a network namespace with the loopback down breaks packaging,
+# and this builder drops all capabilities inside unprivileged user namespaces
+# (loopback cannot be brought up there). The caller installs the temporary
+# per-UID iptables guard and exports PRPLMESH_NETGUARD=iptables; the compile
+# itself stays fully unprivileged.
+[[ "${PRPLMESH_NETGUARD:-}" == "iptables" ]] || {
+    echo 'Network guard not active: run scripts/netguard-iptables.sh on first' >&2
+    exit 1
+}
+sudo -n iptables -C OUTPUT -m owner --uid-owner "$(id -un)" ! -o lo -j REJECT \
+    >/dev/null 2>&1 || {
+    echo 'Expected iptables netguard rule is missing' >&2
+    exit 1
+}
+make FORCE=1 -j"$jobs" package/prplmesh-stock/compile
 
 mapfile -t artifacts < <(find bin/packages -type f \
     -name 'prplmesh-stock-6.0.1-r2.apk' -print | sort)

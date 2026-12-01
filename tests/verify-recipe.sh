@@ -83,15 +83,32 @@ if grep -ERInq \
 fi
 
 build_script="$repo_root/scripts/build-revision-2.sh"
-grep -q 'unshare -Un' "$build_script"
+grep -q 'unshare -Un' "$build_script" && {
+    echo 'Build script must not use unshare namespaces' >&2
+    exit 1
+}
+grep -q 'PRPLMESH_NETGUARD' "$build_script"
 grep -q 'export FORCE=1' "$build_script"
-if grep -Eq '(^|[[:space:]])sudo([[:space:]]|$)|(^|[[:space:]])su([[:space:]]|$)' \
-    "$build_script"; then
-    echo 'Build script must stay unprivileged (no sudo/su)' >&2
+netguard="$repo_root/scripts/netguard-iptables.sh"
+[[ -x "$netguard" ]] || [[ -f "$netguard" ]]
+grep -q 'uid-owner' "$netguard"
+grep -q '! -o lo' "$netguard"
+if grep -Eq '^[[:space:]]*sudo([[:space:]]|$)' "$build_script"; then
+    # The build itself must stay unprivileged: the only allowed sudo use is
+    # the read-only verification of the externally installed netguard rule.
+    while IFS= read -r line; do
+        grep -q 'sudo -n iptables -C' <<<"$line" || {
+            echo 'Build script must stay unprivileged (no sudo)' >&2
+            exit 1
+        }
+    done < <(grep -E '^[[:space:]]*sudo([[:space:]]|$)' "$build_script")
+fi
+if grep -Eq '(^|[[:space:]])su([[:space:]]|$)' "$build_script"; then
+    echo 'Build script must stay unprivileged (no su)' >&2
     exit 1
 fi
-if grep -Eq 'unshare[[:space:]]+-n([[:space:]]|$)' "$build_script"; then
-    echo 'Build script must use user+network namespace (-Un), not privileged -n' >&2
+if grep -Eq '(^|[[:space:];])unshare([[:space:]]|$)' "$build_script"; then
+    echo 'Build script must not use unshare namespaces' >&2
     exit 1
 fi
 
