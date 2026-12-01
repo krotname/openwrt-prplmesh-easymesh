@@ -95,6 +95,15 @@ grep -q 'libuci-lua' "$build_script"
 grep -q 'libubus-lua' "$build_script"
 grep -q 'libopenssl-devcrypto' "$build_script"
 grep -q 'package/lua/download' "$build_script"
+collect_script="$repo_root/scripts/collect-dist.sh"
+[[ -x "$collect_script" ]]
+grep -q 'verify-revision-2.sh' "$collect_script"
+grep -q 'SHA256SUMS' "$collect_script"
+grep -q 'files.sha256' "$collect_script"
+if grep -Eq '^[[:space:]]*sudo([[:space:]]|$)' "$collect_script"; then
+    echo 'Collect script must stay unprivileged (no sudo)' >&2
+    exit 1
+fi
 grep -q 'LOOPBACK=working' "$build_script"
 grep -q 'EXTERNAL_NETWORK=blocked' "$build_script"
 grep -q 'export FORCE=1' "$build_script"

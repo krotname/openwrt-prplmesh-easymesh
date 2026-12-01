@@ -93,15 +93,20 @@ rules reference `liblua` at build time even with the bindings deselected.
 
 ## Verify
 
+Collect both APKs, generate per-arch checksums and payload manifests, and
+verify each artifact (APK integrity, name, version `6.0.1-r2`, expected
+architecture, exact disabled template configuration, required payload,
+absence of replacement Wi-Fi daemons and every extracted-file hash):
+
 ```sh
-./scripts/verify-revision-2.sh build-output-mediatek/openwrt-sdk-* prplmesh-stock-6.0.1-r2.apk SHA256SUMS-mediatek prplmesh-stock-6.0.1-r2-mediatek.files.sha256 aarch64_cortex-a53
-./scripts/verify-revision-2.sh build-output-rockchip/openwrt-sdk-* prplmesh-stock-6.0.1-r2.apk SHA256SUMS-rockchip prplmesh-stock-6.0.1-r2-rockchip.files.sha256 aarch64_generic
+./scripts/collect-dist.sh /tmp/prpl-r28s-<id> /tmp/prpl-r28s-<id>/dist
 ```
 
-Verification checks the release SHA-256, APK integrity, package name, version
-`6.0.1-r2`, expected architecture, exact disabled template configuration,
-required payload, absence of replacement Wi-Fi daemons and every extracted-file
-hash.
+which internally runs, per architecture:
+
+```sh
+./scripts/verify-revision-2.sh <sdk-dir> <apk> SHA256SUMS-<arch> <apk>.files.sha256 <arch>
+```
 
 ## Install
 
