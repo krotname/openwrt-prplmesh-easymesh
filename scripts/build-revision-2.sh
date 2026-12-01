@@ -8,9 +8,8 @@
 #             PrivateNetwork=yes (loopback stays up, external blocked).
 #   all     : prepare then compile (for builders that isolate externally).
 #
-# The build itself is fully unprivileged: no sudo, no iptables, no unshare,
+# The build itself is fully unprivileged: no sudo, no packet-filter rules, no unshare,
 # no su. Isolation is provided by the caller's systemd-run unit, never by
-# firewall rules. Compile refuses when PRPLMESH_REQUIRE_ISOLATION=1 and
 # external egress is reachable.
 set -euo pipefail
 
