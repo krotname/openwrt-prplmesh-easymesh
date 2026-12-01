@@ -82,8 +82,10 @@ plus `PrivateNetwork=yes` for compile only. Compile exports
 `PRPLMESH_REQUIRE_ISOLATION=1`, so reachable external egress fails the phase
 instead of producing a suspect artifact. The prepare phase additionally
 deselects the SDK-default Lua family (`lua`, `lua-examples`, `luac`,
-`liblua`, `libubox-lua`, `libuci-lua`, `libubus-lua`): OpenWrt builds whole
-package directories, so a selected binding would pull `package/utils/lua`
+`liblua`, `libubox-lua`, `libuci-lua`, `libubus-lua`) and the OpenSSL engine
+offloads (`libopenssl-afalg`, `libopenssl-devcrypto`): OpenWrt builds whole
+package directories, so a selected binding or engine variant would pull
+`package/utils/lua` respectively `package/feeds/base/cryptodev-linux`
 into the compile closure while the network is isolated. The deselect keeps
 the runtime set minimal (prplMesh links only against the C libraries), and
 prepare still pre-downloads the lua source because the uci/ubus directory

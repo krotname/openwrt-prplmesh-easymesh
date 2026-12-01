@@ -155,22 +155,23 @@ run_prepare() {
         -e '/^# CONFIG_PACKAGE_prplmesh-stock is not set$/d' .config
     printf 'CONFIG_PACKAGE_prplmesh-stock=m\n' >> .config
     # prplMesh links only against the C libraries. The SDK default .config
-    # also selects Lua bindings (libubox-lua, libuci-lua, libubus-lua), and
-    # OpenWrt builds whole package directories: selecting a binding pulls the
-    # entire uci/ubus/libubox directory plus package/utils/lua into the
-    # compile closure, which would need the lua source during the
-    # network-isolated compile. Deselect the whole lua family: nothing in the
-    # prplMesh dependency closure needs it.
-    for lua_pkg in lua lua-examples luac liblua libubox-lua libuci-lua libubus-lua; do
-        sed -i -e "/^CONFIG_PACKAGE_${lua_pkg}=/d" \
-            -e "/^# CONFIG_PACKAGE_${lua_pkg} is not set$/d" .config
-        printf '# CONFIG_PACKAGE_%s is not set\n' "$lua_pkg" >> .config
+    # also selects Lua bindings (libubox-lua, libuci-lua, libubus-lua) and
+    # OpenSSL engine offloads (libopenssl-afalg, libopenssl-devcrypto), and
+    # OpenWrt builds whole package directories: a selected binding or engine
+    # variant pulls package/utils/lua respectively package/feeds/base/
+    # cryptodev-linux into the compile closure, requiring their sources
+    # during the network-isolated compile. Deselect them: nothing in the
+    # prplMesh dependency closure needs Lua or hardware crypto engines.
+    for deselect_pkg in lua lua-examples luac liblua libubox-lua libuci-lua libubus-lua libopenssl-afalg libopenssl-devcrypto; do
+        sed -i -e "/^CONFIG_PACKAGE_${deselect_pkg}=/d" \
+            -e "/^# CONFIG_PACKAGE_${deselect_pkg} is not set$/d" .config
+        printf '# CONFIG_PACKAGE_%s is not set\n' "$deselect_pkg" >> .config
     done
     make FORCE=1 defconfig
     grep -qxF 'CONFIG_PACKAGE_prplmesh-stock=m' .config
-    for lua_pkg in lua lua-examples luac liblua libubox-lua libuci-lua libubus-lua; do
-        if grep -q "^CONFIG_PACKAGE_${lua_pkg}=[ym]$" .config; then
-            echo "Lua family package unexpectedly selected: $lua_pkg" >&2
+    for deselect_pkg in lua lua-examples luac liblua libubox-lua libuci-lua libubus-lua libopenssl-afalg libopenssl-devcrypto; do
+        if grep -q "^CONFIG_PACKAGE_${deselect_pkg}=[ym]$" .config; then
+            echo "Unexpectedly selected package: $deselect_pkg" >&2
             exit 1
         fi
     done
