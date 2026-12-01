@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# FORCE=1 skips the host ncurses-headers prerequisite check for every make
+# invocation below, including the ones spawned internally by ./scripts/feeds
+# (command-line VAR=val does not reach those fresh top-level makes, but an
+# exported environment variable does). Package compile does not need ncurses.
+export FORCE=1
+
 usage() {
     echo "Usage: $0 OPENWRT_SDK_ARCHIVE WORK_DIR [JOBS]" >&2
     exit 2
@@ -60,7 +66,7 @@ for dependency in libjson-c libnl libubox openssl ubus uci; do
 done
 cp -a -- "$package_dir" package/prplmesh-stock
 
-# FORCE=1 skips the host ncurses-headers prerequisite check.
+# FORCE=1 (exported above) skips the host ncurses-headers prerequisite check.
 # Package compile (defconfig + non-interactive build) does not need ncurses;
 # networking is disabled for compilation via an unprivileged user+network
 # namespace below (plain -n requires privilege; -Un works for non-root).

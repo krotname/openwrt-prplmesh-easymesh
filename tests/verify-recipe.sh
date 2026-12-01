@@ -84,6 +84,7 @@ fi
 
 build_script="$repo_root/scripts/build-revision-2.sh"
 grep -q 'unshare -Un' "$build_script"
+grep -q 'export FORCE=1' "$build_script"
 if grep -Eq '(^|[[:space:]])sudo([[:space:]]|$)|(^|[[:space:]])su([[:space:]]|$)' \
     "$build_script"; then
     echo 'Build script must stay unprivileged (no sudo/su)' >&2
