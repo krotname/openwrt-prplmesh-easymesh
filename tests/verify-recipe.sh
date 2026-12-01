@@ -90,6 +90,9 @@ fi
 # Systemd transient-unit isolation: prepare/compile split, no firewall.
 grep -q 'prepare|compile|all' "$build_script"
 grep -q 'PRPLMESH_REQUIRE_ISOLATION' "$build_script"
+grep -q 'libubox-lua' "$build_script"
+grep -q 'libuci-lua' "$build_script"
+grep -q 'libubus-lua' "$build_script"
 grep -q 'LOOPBACK=working' "$build_script"
 grep -q 'EXTERNAL_NETWORK=blocked' "$build_script"
 grep -q 'export FORCE=1' "$build_script"
