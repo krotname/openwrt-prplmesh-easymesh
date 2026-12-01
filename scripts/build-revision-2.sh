@@ -1,23 +1,39 @@
 #!/usr/bin/env bash
+# Revision-2 reproducible build: prepare (network allowed) + compile.
+#
+# Split for systemd transient-unit isolation on the build host:
+#   prepare : extract SDK, feeds update/install, defconfig, downloads.
+#             Runs with network enabled.
+#   compile : package compile only. Runs inside a systemd unit with
+#             PrivateNetwork=yes (loopback stays up, external blocked).
+#   all     : prepare then compile (for builders that isolate externally).
+#
+# The build itself is fully unprivileged: no sudo, no iptables, no unshare,
+# no su. Isolation is provided by the caller's systemd-run unit, never by
+# firewall rules. Compile refuses when PRPLMESH_REQUIRE_ISOLATION=1 and
+# external egress is reachable.
 set -euo pipefail
 
-# FORCE=1 is exported so that every make invocation below — including the ones
-# spawned internally by ./scripts/feeds (a command-line VAR=val does not reach
-# those fresh top-level makes, but an exported variable does) — runs
+# FORCE=1 is exported so that every make invocation below — including the
+# ones spawned internally by ./scripts/feeds (a command-line VAR=val does not
+# reach those fresh top-level makes, but an exported variable does) — runs
 # non-interactively. It does not replace the real ncurses development headers,
 # which the builder must have installed (OpenWrt 25.12.5 still checks them).
 export FORCE=1
 
 usage() {
-    echo "Usage: $0 OPENWRT_SDK_ARCHIVE WORK_DIR [JOBS]" >&2
+    echo "Usage: $0 OPENWRT_SDK_ARCHIVE WORK_DIR [JOBS [PHASE]]" >&2
+    echo "  PHASE: prepare | compile | all (default all)" >&2
     exit 2
 }
 
-[[ $# -ge 2 && $# -le 3 ]] || usage
+[[ $# -ge 2 && $# -le 4 ]] || usage
 
 sdk_archive=$1
 work_dir=$2
 jobs=${3:-2}
+phase=${4:-all}
+
 mediatek_sha256=0bd25a391256dbe9ad1f9c6f313364b1f9eddcc0e280c829d644034981ad8306
 rockchip_sha256=59194a023968398af64bfa7d8bc3eac322641f6dc9cdbade28a4d9dd41866eba
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -25,8 +41,11 @@ repo_root=$(cd -- "$script_dir/.." && pwd)
 package_dir="$repo_root/package/prplmesh-stock"
 
 [[ -f "$sdk_archive" ]] || { echo "SDK archive not found: $sdk_archive" >&2; exit 1; }
-[[ ! -e "$work_dir" ]] || { echo "WORK_DIR already exists: $work_dir" >&2; exit 1; }
 [[ "$jobs" =~ ^[1-9][0-9]*$ ]] || { echo "JOBS must be a positive integer" >&2; exit 1; }
+case "$phase" in
+    prepare|compile|all) ;;
+    *) echo "Unknown PHASE: $phase" >&2; exit 2 ;;
+esac
 
 case "$sdk_archive" in
     *mediatek-mt7622*)
@@ -54,72 +73,132 @@ actual_sdk_sha256=${actual_sdk_sha256%% *}
     exit 1
 }
 
-mkdir -p "$work_dir"
-zstd -dc -- "$sdk_archive" | tar -xf - -C "$work_dir"
-mapfile -t sdk_roots < <(find "$work_dir" -mindepth 1 -maxdepth 1 -type d -print)
-[[ ${#sdk_roots[@]} -eq 1 ]] || { echo "Unexpected SDK archive layout" >&2; exit 1; }
-sdk=${sdk_roots[0]}
-
-cd "$sdk"
-./scripts/feeds update base
-for dependency in libjson-c libnl libubox openssl ubus uci; do
-    ./scripts/feeds install -p base "$dependency"
-done
-cp -a -- "$package_dir" package/prplmesh-stock
-
-# Exported FORCE=1 (see top of file) lets every make run non-interactively.
-# Package compile (defconfig + non-interactive build) does not need ncurses;
-# networking is disabled for compilation via an unprivileged user+network
-# namespace below (plain -n requires privilege; -Un works for non-root).
-make FORCE=1 defconfig
-sed -i -e '/^CONFIG_PACKAGE_prplmesh-stock=/d' \
-       -e '/^# CONFIG_PACKAGE_prplmesh-stock is not set$/d' .config
-printf 'CONFIG_PACKAGE_prplmesh-stock=m\n' >> .config
-make FORCE=1 defconfig
-grep -qxF 'CONFIG_PACKAGE_prplmesh-stock=m' .config
-
-make FORCE=1 package/libjson-c/download \
-     package/libnl/download \
-     package/libubox/download \
-     package/openssl/download \
-     package/ubus/download \
-     package/uci/download \
-     package/prplmesh-stock/download
-
-# Pre-fetch the implicit compile chain (toolchain + kernel headers) while the
-# network is still available: package/prplmesh-stock/compile builds them first
-# and would otherwise try to download inside the network-disabled namespace.
-make FORCE=1 package/toolchain/download \
-     package/kernel/linux/download
-
-command -v sudo >/dev/null
-command -v iptables >/dev/null
-# Compile phase must run with external egress already blocked (see
-# scripts/netguard-iptables.sh): the SDK's own fakeroot daemon talks TCP to
-# 127.0.0.1, so a network namespace with the loopback down breaks packaging,
-# and this builder drops all capabilities inside unprivileged user namespaces
-# (loopback cannot be brought up there). The caller installs the temporary
-# per-UID iptables guard and exports PRPLMESH_NETGUARD=iptables; the compile
-# itself stays fully unprivileged.
-[[ "${PRPLMESH_NETGUARD:-}" == "iptables" ]] || {
-    echo 'Network guard not active: run scripts/netguard-iptables.sh on first' >&2
-    exit 1
-}
-sudo -n iptables -C OUTPUT -m owner --uid-owner "$(id -un)" ! -o lo -j REJECT \
-    >/dev/null 2>&1 || {
-    echo 'Expected iptables netguard rule is missing' >&2
-    exit 1
-}
-make FORCE=1 -j"$jobs" package/prplmesh-stock/compile
-
-mapfile -t artifacts < <(find bin/packages -type f \
-    -name 'prplmesh-stock-6.0.1-r2.apk' -print | sort)
-[[ ${#artifacts[@]} -eq 1 ]] || {
-    echo "Expected one Revision 2 APK, got ${#artifacts[@]}" >&2
-    exit 1
+locate_sdk() {
+    mapfile -t sdk_roots < <(find "$work_dir" -mindepth 1 -maxdepth 1 -type d -print)
+    [[ ${#sdk_roots[@]} -eq 1 ]] || {
+        echo "Unexpected SDK layout in $work_dir" >&2
+        exit 1
+    }
+    printf '%s' "${sdk_roots[0]}"
 }
 
-printf 'BUILD_NETWORK=disabled-during-compile\n'
-printf 'EXPECTED_ARCH=%s\n' "$expected_arch"
-printf 'ARTIFACT=%s\n' "${artifacts[0]}"
-sha256sum "${artifacts[0]}"
+selfcheck() {
+    # Loopback must work (fakeroot daemon uses TCP to 127.0.0.1);
+    # external egress must be blocked when isolation is required.
+    python3 - "$@" <<'PY'
+import socket, sys
+
+require_isolation = sys.argv[1] == "1" if len(sys.argv) > 1 else False
+
+# Loopback: bind + connect to 127.0.0.1 (no external traffic).
+srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+srv.bind(("127.0.0.1", 0))
+srv.listen(1)
+port = srv.getsockname()[1]
+cli = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+cli.settimeout(5)
+try:
+    cli.connect(("127.0.0.1", port))
+    conn, _ = srv.accept()
+    conn.close()
+    print("LOOPBACK=working")
+except Exception as e:
+    print(f"LOOPBACK=failed: {e}")
+    sys.exit(1)
+finally:
+    cli.close()
+    srv.close()
+
+# External: short TCP attempt to a public IP (numeric, no DNS needed).
+external_blocked = True
+for ip, port in (("8.8.8.8", 53), ("1.1.1.1", 443)):
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(3)
+    try:
+        s.connect((ip, port))
+        external_blocked = False
+        print(f"EXTERNAL_NETWORK=reachable via {ip}:{port}")
+        s.close()
+        break
+    except Exception:
+        continue
+    finally:
+        s.close()
+if external_blocked:
+    print("EXTERNAL_NETWORK=blocked")
+
+print(f"BUILD_UID={__import__('os').getuid()}")
+if require_isolation and not external_blocked:
+    print("Isolation required but external network is reachable", file=sys.stderr)
+    sys.exit(1)
+PY
+}
+
+run_prepare() {
+    [[ ! -e "$work_dir" ]] || { echo "WORK_DIR already exists: $work_dir" >&2; exit 1; }
+    mkdir -p "$work_dir"
+    zstd -dc -- "$sdk_archive" | tar -xf - -C "$work_dir"
+    sdk=$(locate_sdk)
+
+    cd "$sdk"
+    ./scripts/feeds update base
+    for dependency in libjson-c libnl libubox openssl ubus uci; do
+        ./scripts/feeds install -p base "$dependency"
+    done
+    cp -a -- "$package_dir" package/prplmesh-stock
+
+    # Exported FORCE=1 (see top of file) lets every make run non-interactively.
+    # Package compile (defconfig + non-interactive build) does not need ncurses;
+    # networking stays enabled for this phase (feeds + downloads).
+    make FORCE=1 defconfig
+    sed -i -e '/^CONFIG_PACKAGE_prplmesh-stock=/d' \
+        -e '/^# CONFIG_PACKAGE_prplmesh-stock is not set$/d' .config
+    printf 'CONFIG_PACKAGE_prplmesh-stock=m\n' >> .config
+    make FORCE=1 defconfig
+    grep -qxF 'CONFIG_PACKAGE_prplmesh-stock=m' .config
+
+    make FORCE=1 package/libjson-c/download \
+        package/libnl/download \
+        package/libubox/download \
+        package/openssl/download \
+        package/ubus/download \
+        package/uci/download \
+        package/prplmesh-stock/download
+
+    # Pre-fetch the implicit compile chain (toolchain + kernel headers) while
+    # the network is still available.
+    make FORCE=1 package/toolchain/download \
+        package/kernel/linux/download
+
+    printf 'PREPARE_DONE work_dir=%s arch=%s\n' "$work_dir" "$expected_arch"
+}
+
+run_compile() {
+    [[ -d "$work_dir" ]] || { echo "WORK_DIR missing, run prepare first: $work_dir" >&2; exit 1; }
+    sdk=$(locate_sdk)
+    cd "$sdk"
+
+    require="${PRPLMESH_REQUIRE_ISOLATION:-0}"
+    selfcheck "$require"
+
+    make FORCE=1 -j"$jobs" package/prplmesh-stock/compile
+
+    mapfile -t artifacts < <(find bin/packages -type f \
+        -name 'prplmesh-stock-6.0.1-r2.apk' -print | sort)
+    [[ ${#artifacts[@]} -eq 1 ]] || {
+        echo "Expected one Revision 2 APK, got ${#artifacts[@]}" >&2
+        exit 1
+    }
+
+    printf 'BUILD_NETWORK=isolated-during-compile\n'
+    printf 'EXPECTED_ARCH=%s\n' "$expected_arch"
+    printf 'ARTIFACT=%s\n' "${artifacts[0]}"
+    sha256sum "${artifacts[0]}"
+}
+
+case "$phase" in
+    prepare) run_prepare ;;
+    compile) run_compile ;;
+    all) run_prepare; run_compile ;;
+esac

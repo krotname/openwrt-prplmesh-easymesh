@@ -33,32 +33,54 @@ and hostapd sockets).
 
 ## Build
 
-On a Linux builder with Bash, Git, GNU Make, `zstd`, `sudo`/`iptables` (for the
-temporary per-UID egress guard) and the normal
+On a Linux builder with Bash, Git, GNU Make, `zstd` and the normal
 OpenWrt SDK prerequisites installed (including the ncurses development
 headers — the SDK `feeds install` step runs a host prerequisite check that
 `FORCE=1` does not bypass in OpenWrt 25.12.5):
 
 ```sh
-./scripts/build-revision-2.sh openwrt-sdk-25.12.5-mediatek-mt7622_gcc-14.3.0_musl.Linux-x86_64.tar.zst build-output-mediatek 2
-./scripts/build-revision-2.sh openwrt-sdk-25.12.5-rockchip-armv8_gcc-14.3.0_musl.Linux-x86_64.tar.zst build-output-rockchip 2
+./scripts/build-revision-2.sh openwrt-sdk-25.12.5-mediatek-mt7622_gcc-14.3.0_musl.Linux-x86_64.tar.zst build-output-mediatek 2 all
+./scripts/build-revision-2.sh openwrt-sdk-25.12.5-rockchip-armv8_gcc-14.3.0_musl.Linux-x86_64.tar.zst build-output-rockchip 2 all
 ```
 
 Each script checks its SDK hash, obtains the exact feed revisions pinned by the
 SDK and downloads all source archives, including the implicit toolchain and
-kernel chain. The compile phase then runs with external egress blocked by a
-temporary per-UID firewall guard (`scripts/netguard-iptables.sh on`,
-loopback stays allowed: the SDK's own fakeroot daemon needs TCP to
-127.0.0.1, and this class of builder drops all capabilities inside
-unprivileged user namespaces, so a network namespace with the loopback down
-cannot package). The build script refuses to compile unless the guard is
-active (`PRPLMESH_NETGUARD=iptables` plus a live rule check); the compile
-itself stays fully unprivileged. `FORCE=1` is
+kernel chain. The build is split into `prepare` (network allowed) and
+`compile` phases: `prepare` extracts the SDK, installs feeds, writes the
+defconfig and pre-fetches every download; `compile` runs only
+`package/prplmesh-stock/compile` after a loopback/external self-check
+(`LOOPBACK=working`, `EXTERNAL_NETWORK=blocked`, non-zero `BUILD_UID`, and a
+hard failure when `PRPLMESH_REQUIRE_ISOLATION=1` with reachable egress).
+`FORCE=1` is
 exported so every `make` invocation — including the ones spawned internally
 by `./scripts/feeds` — inherits it; it does not replace the real ncurses
 development headers above.
 The package recipe separately verifies the prplMesh archive, hostapd archive,
 unmodified `wpa_ctrl.c` and patched `wpa_ctrl.c` hashes.
+
+### Isolated build on Black (systemd transient units, no firewall)
+
+On `adler-black-u2` the prepare and compile phases run each in their own
+systemd transient unit under `User=krt`, fully unprivileged inside. The only
+privileged operation is `sudo -n systemd-run` asking the system manager to
+create the namespace. No `iptables`/`nft`/`ufw`, `sysctl`, AppArmor, `unshare`,
+`su`/`sudo` inside the build, and no host firewall changes.
+
+```sh
+TASK=/tmp/prpl-r28s-<id>
+mkdir -p "$TASK/src"
+git archive HEAD | tar -x -C "$TASK/src"
+./scripts/r28s-isolated-build.sh --id <id> --arch rockchip --task-root "$TASK" --jobs 8
+./scripts/r28s-isolated-build.sh --id <id> --arch mediatek --task-root "$TASK" --jobs 8
+```
+
+The wrapper uses the reviewed unit class (`PrivateTmp`, `ProtectHome`,
+`ProtectSystem=strict`, `NoNewPrivileges`, empty `CapabilityBoundingSet`,
+`PrivateDevices`, `BindPaths`/`ReadWritePaths` on the task root,
+`BindReadOnlyPaths` on the shared SDK, `WorkingDirectory` in the task root)
+plus `PrivateNetwork=yes` for compile only. Compile exports
+`PRPLMESH_REQUIRE_ISOLATION=1`, so reachable external egress fails the phase
+instead of producing a suspect artifact.
 
 ## Verify
 

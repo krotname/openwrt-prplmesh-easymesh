@@ -83,25 +83,40 @@ if grep -ERInq \
 fi
 
 build_script="$repo_root/scripts/build-revision-2.sh"
-grep -q 'unshare -Un' "$build_script" && {
+if grep -q 'unshare -Un' "$build_script"; then
     echo 'Build script must not use unshare namespaces' >&2
     exit 1
-}
-grep -q 'PRPLMESH_NETGUARD' "$build_script"
+fi
+# Systemd transient-unit isolation: prepare/compile split, no firewall.
+grep -q 'prepare|compile|all' "$build_script"
+grep -q 'PRPLMESH_REQUIRE_ISOLATION' "$build_script"
+grep -q 'LOOPBACK=working' "$build_script"
+grep -q 'EXTERNAL_NETWORK=blocked' "$build_script"
 grep -q 'export FORCE=1' "$build_script"
-netguard="$repo_root/scripts/netguard-iptables.sh"
-[[ -x "$netguard" ]] || [[ -f "$netguard" ]]
-grep -q 'uid-owner' "$netguard"
-grep -q '! -o lo' "$netguard"
+[[ ! -e "$repo_root/scripts/netguard-iptables.sh" ]] || {
+    echo 'netguard-iptables.sh must be removed (unsafe firewall approach)' >&2
+    exit 1
+}
+if grep -Eq 'iptables|ip6tables|uid-owner|PRPLMESH_NETGUARD' "$build_script"; then
+    echo 'Build script must not reference firewall guards' >&2
+    exit 1
+fi
+wrapper="$repo_root/scripts/r28s-isolated-build.sh"
+[[ -x "$wrapper" ]]
+grep -q 'systemd-run' "$wrapper"
+grep -q 'PrivateNetwork=yes' "$wrapper"
+grep -q 'PrivateTmp=yes' "$wrapper"
+grep -q 'ProtectHome=yes' "$wrapper"
+grep -q 'ProtectSystem=strict' "$wrapper"
+grep -q 'NoNewPrivileges=yes' "$wrapper"
+grep -q 'CapabilityBoundingSet=' "$wrapper"
+grep -q 'PrivateDevices=yes' "$wrapper"
+grep -q -- '--uid=krt' "$wrapper"
+grep -q 'BindReadOnlyPaths=' "$wrapper"
+grep -q 'PRPLMESH_REQUIRE_ISOLATION=1' "$wrapper"
 if grep -Eq '^[[:space:]]*sudo([[:space:]]|$)' "$build_script"; then
-    # The build itself must stay unprivileged: the only allowed sudo use is
-    # the read-only verification of the externally installed netguard rule.
-    while IFS= read -r line; do
-        grep -q 'sudo -n iptables -C' <<<"$line" || {
-            echo 'Build script must stay unprivileged (no sudo)' >&2
-            exit 1
-        }
-    done < <(grep -E '^[[:space:]]*sudo([[:space:]]|$)' "$build_script")
+    echo 'Build script must stay unprivileged (no sudo)' >&2
+    exit 1
 fi
 if grep -Eq '(^|[[:space:]])su([[:space:]]|$)' "$build_script"; then
     echo 'Build script must stay unprivileged (no su)' >&2
