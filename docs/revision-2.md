@@ -84,8 +84,10 @@ instead of producing a suspect artifact. The prepare phase additionally
 deselects the SDK-default Lua family (`lua`, `lua-examples`, `luac`,
 `liblua`, `libubox-lua`, `libuci-lua`, `libubus-lua`): OpenWrt builds whole
 package directories, so a selected binding would pull `package/utils/lua`
-into the compile closure and require its source while the network is
-isolated. prplMesh links only against the C libraries, so nothing is lost.
+into the compile closure while the network is isolated. The deselect keeps
+the runtime set minimal (prplMesh links only against the C libraries), and
+prepare still pre-downloads the lua source because the uci/ubus directory
+rules reference `liblua` at build time even with the bindings deselected.
 
 ## Verify
 

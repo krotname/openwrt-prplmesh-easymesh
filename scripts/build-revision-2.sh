@@ -183,6 +183,12 @@ run_prepare() {
         package/uci/download \
         package/prplmesh-stock/download
 
+    # OpenWrt builds whole package directories: the uci/ubus/libubox directory
+    # rules reference liblua (via their -lua binding subpackages) even when
+    # those bindings are deselected above, so package/utils/lua still enters
+    # the compile closure and its source must be present before isolation.
+    make FORCE=1 package/lua/download
+
     # Pre-fetch the implicit compile chain (toolchain + kernel headers) while
     # the network is still available.
     make FORCE=1 package/toolchain/download \
