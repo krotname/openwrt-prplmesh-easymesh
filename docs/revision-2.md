@@ -42,7 +42,9 @@ OpenWrt SDK prerequisites installed:
 ```
 
 Each script checks its SDK hash, obtains the exact feed revisions pinned by the
-SDK, downloads all source archives, then disables networking for compilation.
+SDK, downloads all source archives, then disables networking for compilation
+(`unshare -n`). `FORCE=1` skips only the host ncurses-headers prerequisite
+check; package compile does not need ncurses.
 The package recipe separately verifies the prplMesh archive, hostapd archive,
 unmodified `wpa_ctrl.c` and patched `wpa_ctrl.c` hashes.
 

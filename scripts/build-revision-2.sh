@@ -60,14 +60,17 @@ for dependency in libjson-c libnl libubox openssl ubus uci; do
 done
 cp -a -- "$package_dir" package/prplmesh-stock
 
-make defconfig
+# FORCE=1 skips the host ncurses-headers prerequisite check.
+# Package compile (defconfig + non-interactive build) does not need ncurses;
+# networking is still disabled for compilation via unshare -n below.
+make FORCE=1 defconfig
 sed -i -e '/^CONFIG_PACKAGE_prplmesh-stock=/d' \
        -e '/^# CONFIG_PACKAGE_prplmesh-stock is not set$/d' .config
 printf 'CONFIG_PACKAGE_prplmesh-stock=m\n' >> .config
-make defconfig
+make FORCE=1 defconfig
 grep -qxF 'CONFIG_PACKAGE_prplmesh-stock=m' .config
 
-make package/libjson-c/download \
+make FORCE=1 package/libjson-c/download \
      package/libnl/download \
      package/libubox/download \
      package/openssl/download \
@@ -76,7 +79,7 @@ make package/libjson-c/download \
      package/prplmesh-stock/download
 
 command -v unshare >/dev/null
-unshare -n make -j"$jobs" package/prplmesh-stock/compile
+unshare -n make FORCE=1 -j"$jobs" package/prplmesh-stock/compile
 
 mapfile -t artifacts < <(find bin/packages -type f \
     -name 'prplmesh-stock-6.0.1-r2.apk' -print | sort)
