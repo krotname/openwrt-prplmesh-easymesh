@@ -25,7 +25,13 @@ case "$expected_arch" in
     *) echo "Unsupported EXPECTED_ARCH: $expected_arch" >&2; exit 1 ;;
 esac
 
-(cd "$(dirname -- "$apk_file")" && sha256sum -c "$checksum_file")
+expected_apk_sha256=$(awk '{print $1}' "$checksum_file")
+actual_apk_sha256=$(sha256sum "$apk_file")
+actual_apk_sha256=${actual_apk_sha256%% *}
+[[ "$actual_apk_sha256" == "$expected_apk_sha256" ]] || {
+    echo "APK hash mismatch for $apk_file" >&2
+    exit 1
+}
 "$apk_tool" --network=no --allow-untrusted verify "$apk_file"
 
 metadata=$("$apk_tool" adbdump "$apk_file")

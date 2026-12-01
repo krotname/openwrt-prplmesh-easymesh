@@ -38,7 +38,14 @@ esac
 
 sdk_archive=$(readlink -f "$sdk_archive")
 work_dir=$(readlink -m "$work_dir")
-printf '%s  %s\n' "$sdk_sha256" "$sdk_archive" | sha256sum -c -
+actual_sdk_sha256=$(sha256sum "$sdk_archive")
+actual_sdk_sha256=${actual_sdk_sha256%% *}
+[[ "$actual_sdk_sha256" == "$sdk_sha256" ]] || {
+    echo "SDK hash mismatch for $sdk_archive" >&2
+    echo "expected $sdk_sha256" >&2
+    echo "actual   $actual_sdk_sha256" >&2
+    exit 1
+}
 
 mkdir -p "$work_dir"
 zstd -dc -- "$sdk_archive" | tar -xf - -C "$work_dir"
