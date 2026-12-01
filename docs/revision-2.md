@@ -14,11 +14,20 @@ this change does not add a TCP listener or remote authentication bypass.
 ## Build and installation limits
 
 Use the SDK archive and prerequisites documented in [Revision 1](revision-1.md).
+The host Python 3 must also provide PyYAML (`python3-yaml` on Debian).
 The existing helper name is retained; on this revision it builds the r2 APK:
 
 ```sh
 bash scripts/build-revision-1.sh OPENWRT_SDK_ARCHIVE NEW_WORK_DIR 2
 ```
+
+The helper disables the SDK's select-everything defaults and downloads the
+transitive Lua, zlib and cryptodev sources before compiling without a network.
+When network isolation is supplied by the container runtime, pass `prepare`
+as the fourth argument, then run `make -j2 package/prplmesh-stock/compile` in
+the printed SDK directory in a second container with `--network=none`.
+Both containers should run as an unprivileged user with bounded resources;
+mount only the public build directory, without host credentials or services.
 
 The target remains OpenWrt 25.12.5 `aarch64_cortex-a53`. The v1.0.0 release
 asset is the original r1 package. An r2 build is not a universal NanoPi image:
