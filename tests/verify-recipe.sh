@@ -82,5 +82,17 @@ if grep -ERInq \
     exit 1
 fi
 
+build_script="$repo_root/scripts/build-revision-2.sh"
+grep -q 'unshare -Un' "$build_script"
+if grep -Eq '(^|[[:space:]])sudo([[:space:]]|$)|(^|[[:space:]])su([[:space:]]|$)' \
+    "$build_script"; then
+    echo 'Build script must stay unprivileged (no sudo/su)' >&2
+    exit 1
+fi
+if grep -Eq 'unshare[[:space:]]+-n([[:space:]]|$)' "$build_script"; then
+    echo 'Build script must use user+network namespace (-Un), not privileged -n' >&2
+    exit 1
+fi
+
 (cd "$repo_root" && sha256sum -c SOURCE-SHA256SUMS.txt)
 printf 'REVISION_2_RECIPE=PASS\n'

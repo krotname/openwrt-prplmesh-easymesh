@@ -62,7 +62,8 @@ cp -a -- "$package_dir" package/prplmesh-stock
 
 # FORCE=1 skips the host ncurses-headers prerequisite check.
 # Package compile (defconfig + non-interactive build) does not need ncurses;
-# networking is still disabled for compilation via unshare -n below.
+# networking is disabled for compilation via an unprivileged user+network
+# namespace below (plain -n requires privilege; -Un works for non-root).
 make FORCE=1 defconfig
 sed -i -e '/^CONFIG_PACKAGE_prplmesh-stock=/d' \
        -e '/^# CONFIG_PACKAGE_prplmesh-stock is not set$/d' .config
@@ -79,7 +80,7 @@ make FORCE=1 package/libjson-c/download \
      package/prplmesh-stock/download
 
 command -v unshare >/dev/null
-unshare -n make FORCE=1 -j"$jobs" package/prplmesh-stock/compile
+unshare -Un --map-auto make FORCE=1 -j"$jobs" package/prplmesh-stock/compile
 
 mapfile -t artifacts < <(find bin/packages -type f \
     -name 'prplmesh-stock-6.0.1-r2.apk' -print | sort)
