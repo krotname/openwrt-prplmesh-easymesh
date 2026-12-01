@@ -35,18 +35,20 @@ backhaul_iface_exists() {
 preflight() {
 	prplmesh_executable_exists ieee1905_transport || return 1
 	prplmesh_executable_exists beerocks_controller || return 1
+	prplmesh_executable_exists beerocks_agent || return 1
 
 	if controller_only; then
 		# Controller-only (for example NanoPi R28S without radios):
-		# wired backhaul only, no agent and no hostapd sockets required.
+		# wired backhaul only. The agent binary still runs: with no radio
+		# interfaces and Multi-AP-Controller mode it hosts only the
+		# platform manager that the controller reaches over BML. No hostapd
+		# sockets and no mandatory_interfaces are required.
 		# shellcheck disable=SC3043
 		local backhaul
 		backhaul="$(uci -q get prplmesh.config.backhaul_wire_iface)" || return 1
 		backhaul_iface_exists "$backhaul" || return 1
 		return 0
 	fi
-
-	prplmesh_executable_exists beerocks_agent || return 1
 
 	# BusyBox ash supports local variables; POSIX sh does not specify them.
 	# shellcheck disable=SC3043
@@ -85,9 +87,9 @@ start_service() {
 
 	register_process transport "$PRPLMESH_DIR/bin/ieee1905_transport"
 	register_process controller "$PRPLMESH_DIR/bin/beerocks_controller"
-	if ! controller_only; then
-		register_process agent "$PRPLMESH_DIR/bin/beerocks_agent"
-	fi
+	# The agent always runs: in controller-only mode with no radios it hosts
+	# only the platform manager (BML endpoint for the local controller).
+	register_process agent "$PRPLMESH_DIR/bin/beerocks_agent"
 }
 
 service_triggers() {

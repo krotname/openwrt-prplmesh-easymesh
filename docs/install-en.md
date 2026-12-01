@@ -312,8 +312,8 @@ Do not run `apk upgrade`.
 
 ### A.5. Controller-only mapping
 
-Edit `/etc/config/prplmesh` (controller-only: wired backhaul, no agent,
-no hostapd sockets, no `mandatory_interfaces`):
+Edit `/etc/config/prplmesh` (controller-only: wired backhaul,
+platform-manager-only agent, no hostapd sockets, no `mandatory_interfaces`):
 
 ```sh
 uci set prplmesh.config.management_mode='Multi-AP-Controller'
@@ -350,15 +350,21 @@ uci commit prplmesh
 /etc/init.d/prplmesh start
 sleep 5
 /etc/init.d/prplmesh status
-ps w | grep -E '[i]eee1905_transport|[b]eerocks_controller'
+ps w | grep -E '[i]eee1905_transport|[b]eerocks_(controller|agent)'
+ls -l /tmp/beerocks/uds_platform /tmp/beerocks/uds_controller
 logread -e prplmesh | tail -n 100
 ```
+
+The agent log must contain `running platform manager only` (no radios on
+this box). Both UDS sockets above prove the platform manager and the
+controller are up for the local BML exchange.
 
 Accept the deployment only if all of the following are true:
 
 - the wired management session and the normal LAN gateway remain reachable;
-- `ieee1905_transport` and `beerocks_controller` remain running without a
-  restart loop, and no `beerocks_agent` process is started;
+- `ieee1905_transport`, `beerocks_controller` and `beerocks_agent` remain
+  running without a restart loop; the agent hosts only the platform manager
+  (no radio slave threads);
 - the existing LAN bridge, DHCP, VLANs/segmentation and management-only
   access are unchanged; previously reachable LAN/DIRECT services answer;
 - each expected EasyMesh agent appears as a distinct active node with an

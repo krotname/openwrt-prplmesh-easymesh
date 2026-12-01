@@ -315,7 +315,8 @@ apk --network=no --allow-untrusted add ./prplmesh-stock-6.0.1-r2-aarch64_generic
 ### A.5. Конфигурация только контроллера
 
 Отредактируйте `/etc/config/prplmesh` (только контроллер: проводной
-бэкхол, без агента, без сокетов hostapd, без `mandatory_interfaces`):
+бэкхол, агент только с platform manager, без сокетов hostapd,
+без `mandatory_interfaces`):
 
 ```sh
 uci set prplmesh.config.management_mode='Multi-AP-Controller'
@@ -352,15 +353,20 @@ uci commit prplmesh
 /etc/init.d/prplmesh start
 sleep 5
 /etc/init.d/prplmesh status
-ps w | grep -E '[i]eee1905_transport|[b]eerocks_controller'
+ps w | grep -E '[i]eee1905_transport|[b]eerocks_(controller|agent)'
+ls -l /tmp/beerocks/uds_platform /tmp/beerocks/uds_controller
 logread -e prplmesh | tail -n 100
 ```
+
+В логе агента обязана быть строка `running platform manager only` (радио
+на этом устройстве нет). Оба сокета выше доказывают, что platform manager
+и контроллер подняты для локального BML-обмена.
 
 Принимайте внедрение только при одновременном выполнении:
 
 - проводная управляющая сессия и обычный LAN-шлюз остаются доступны;
-- `ieee1905_transport` и `beerocks_controller` работают без рестартов,
-  процесс `beerocks_agent` не запускается;
+- `ieee1905_transport`, `beerocks_controller` и `beerocks_agent` работают
+  без рестартов; агент хостит только platform manager (без радио-потоков);
 - мост LAN, DHCP, VLAN/сегментация и доступ только из LAN не меняются;
   ранее доступные LAN/DIRECT-сервисы отвечают;
 - каждый ожидаемый агент EasyMesh виден как отдельный активный узел

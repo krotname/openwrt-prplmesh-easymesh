@@ -25,11 +25,14 @@ replace `wpad`, `hostapd` or `wpa_supplicant`.
 Controller-only mode is selected with
 `option management_mode 'Multi-AP-Controller'` and a wired
 `option backhaul_wire_iface 'br-lan'`. In this mode the init preflight checks
-only `ieee1905_transport` + `beerocks_controller` and the backhaul interface,
-and `start_service` does not start `beerocks_agent` and does not require
-hostapd sockets or `mandatory_interfaces`. Any other `management_mode` keeps
-the previous controller+agent preflight (agent binary, `mandatory_interfaces`
-and hostapd sockets).
+`ieee1905_transport` + `beerocks_controller` + `beerocks_agent` and the
+backhaul interface, but requires no hostapd sockets and no
+`mandatory_interfaces`. `start_service` starts all three processes: with no
+radio interfaces and `Multi-AP-Controller` mode the agent runs the platform
+manager only (patch `120-controller-only-platform.patch`), without backhaul
+and radio slave threads, so the local controller can reach it over BML. Any
+other `management_mode` keeps the previous controller+agent preflight (agent
+binary, `mandatory_interfaces` and hostapd sockets).
 
 ## Build
 

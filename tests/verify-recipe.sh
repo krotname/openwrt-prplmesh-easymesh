@@ -16,9 +16,17 @@ grep -qxF 'HOSTAPD_MIRROR_HASH:=59ac677093f524ff98588abd9f33805a336a6e929d681422
 
 mapfile -t project_patches < <(find "$package_dir/patches" -maxdepth 1 \
     -type f -name '*.patch' -printf '%f\n' | sort)
-[[ ${#project_patches[@]} -eq 2 ]]
+[[ ${#project_patches[@]} -eq 3 ]]
 [[ ${project_patches[0]} == 100-stock-platform.patch ]]
 [[ ${project_patches[1]} == 110-stock-wifi-hardening.patch ]]
+[[ ${project_patches[2]} == 120-controller-only-platform.patch ]]
+
+controller_patch="$package_dir/patches/120-controller-only-platform.patch"
+grep -q 'platform_only' "$controller_patch"
+grep -q 'BPL_MGMT_MODE_MULTIAP_CONTROLLER' "$controller_patch"
+grep -q 'running platform manager only' "$controller_patch"
+grep -q 'BackhaulManager' "$controller_patch"
+grep -q 'start_agent_thread' "$controller_patch"
 
 config="$package_dir/files/prplmesh.config"
 grep -q "option enabled '0'" "$config"
@@ -53,7 +61,7 @@ uci() {
 	fi
 }
 prplmesh_executable_exists() {
-	return 0
+	[[ "${1:-}" != "${TEST_MISSING_EXE:-}" ]]
 }
 checked_interfaces=''
 hostapd_socket_exists() {
@@ -65,15 +73,47 @@ backhaul_iface_exists() {
 
 # AX6S agent mode: both hostapd sockets required.
 TEST_MGMT_MODE='Multi-AP-Controller-and-Agent'
+TEST_MISSING_EXE=''
 checked_interfaces=''
 preflight
 [[ "$checked_interfaces" == 'wl0-ap0,wl1-ap0' ]]
 
-# NanoPi controller-only: no hostapd sockets, backhaul only.
+# NanoPi controller-only: no hostapd sockets, backhaul only, but the agent
+# binary is still required (it hosts the platform manager for BML).
 TEST_MGMT_MODE='Multi-AP-Controller'
+TEST_MISSING_EXE=''
 checked_interfaces=''
 preflight
 [[ -z "$checked_interfaces" ]]
+
+# Controller-only without the agent binary must fail preflight.
+TEST_MGMT_MODE='Multi-AP-Controller'
+TEST_MISSING_EXE='beerocks_agent'
+checked_interfaces=''
+if preflight; then
+	echo 'Controller-only preflight must require beerocks_agent' >&2
+	exit 1
+fi
+TEST_MISSING_EXE=''
+
+registered_instances=''
+procd_open_instance() {
+	registered_instances="${registered_instances:+$registered_instances,}$1"
+}
+procd_set_param() { :; }
+procd_close_instance() { :; }
+logger() { :; }
+
+# The agent process is registered in both modes: on controller-only it hosts
+# the platform manager instead of radio slaves.
+TEST_MGMT_MODE='Multi-AP-Controller-and-Agent'
+registered_instances=''
+start_service
+[[ "$registered_instances" == 'transport,controller,agent' ]]
+TEST_MGMT_MODE='Multi-AP-Controller'
+registered_instances=''
+start_service
+[[ "$registered_instances" == 'transport,controller,agent' ]]
 
 if grep -ERInq \
     '([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}|([0-9]{1,3}\.){3}[0-9]{1,3}' \
