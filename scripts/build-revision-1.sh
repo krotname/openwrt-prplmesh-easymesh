@@ -47,6 +47,7 @@ grep -qxF 'CONFIG_PACKAGE_prplmesh-stock=m' .config
 make package/libjson-c/download \
      package/libnl/download \
      package/libubox/download \
+     package/lua/download \
      package/openssl/download \
      package/ubus/download \
      package/uci/download \
@@ -56,9 +57,9 @@ command -v unshare >/dev/null
 unshare -n make -j"$jobs" package/prplmesh-stock/compile
 
 mapfile -t artifacts < <(find bin/packages -type f \
-    -name 'prplmesh-stock-6.0.1-r1.apk' -print | sort)
+    -name 'prplmesh-stock-6.0.1-r2.apk' -print | sort)
 [[ ${#artifacts[@]} -eq 1 ]] || {
-    echo "Expected one Revision 1 APK, got ${#artifacts[@]}" >&2
+    echo "Expected one current-recipe APK, got ${#artifacts[@]}" >&2
     exit 1
 }
 
