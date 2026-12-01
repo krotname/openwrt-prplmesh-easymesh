@@ -1,2 +1,5 @@
 # Patch payloads preserve the exact upstream/source indentation they apply.
 *.patch whitespace=-blank-at-eol,-space-before-tab
+*.sh text eol=lf
+package/prplmesh-stock/** text eol=lf
+SOURCE-SHA256SUMS.txt text eol=lf

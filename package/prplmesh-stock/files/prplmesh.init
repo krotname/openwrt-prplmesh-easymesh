@@ -1,7 +1,11 @@
 #!/bin/sh /etc/rc.common
 
+# These globals are consumed by OpenWrt rc.common.
+# shellcheck disable=SC2034
 START=99
+# shellcheck disable=SC2034
 STOP=10
+# shellcheck disable=SC2034
 USE_PROCD=1
 
 PRPLMESH_DIR=/opt/prplmesh
@@ -10,17 +14,58 @@ enabled() {
 	[ "$(uci -q get prplmesh.config.enabled)" = "1" ]
 }
 
+hostapd_socket_exists() {
+	[ -S "/var/run/hostapd/$1" ]
+}
+
+prplmesh_executable_exists() {
+	[ -x "$PRPLMESH_DIR/bin/$1" ]
+}
+
+controller_only() {
+	[ "$(uci -q get prplmesh.config.management_mode)" = "Multi-AP-Controller" ]
+}
+
+backhaul_iface_exists() {
+	# shellcheck disable=SC3043
+	local iface="$1"
+	[ -n "$iface" ] && [ -d "/sys/class/net/$iface" ]
+}
+
 preflight() {
-	[ -x "$PRPLMESH_DIR/bin/ieee1905_transport" ] || return 1
-	[ -x "$PRPLMESH_DIR/bin/beerocks_controller" ] || return 1
-	[ -x "$PRPLMESH_DIR/bin/beerocks_agent" ] || return 1
-	[ -S /var/run/hostapd/wl0-ap0 ] || return 1
-	[ -S /var/run/hostapd/wl1-ap0 ] || return 1
-	return 0
+	prplmesh_executable_exists ieee1905_transport || return 1
+	prplmesh_executable_exists beerocks_controller || return 1
+
+	if controller_only; then
+		# Controller-only (for example NanoPi R28S without radios):
+		# wired backhaul only, no agent and no hostapd sockets required.
+		# shellcheck disable=SC3043
+		local backhaul
+		backhaul="$(uci -q get prplmesh.config.backhaul_wire_iface)" || return 1
+		backhaul_iface_exists "$backhaul" || return 1
+		return 0
+	fi
+
+	prplmesh_executable_exists beerocks_agent || return 1
+
+	# BusyBox ash supports local variables; POSIX sh does not specify them.
+	# shellcheck disable=SC3043
+	local mandatory_interfaces interface
+	mandatory_interfaces="$(uci -q get prplmesh.config.mandatory_interfaces)" || return 1
+	[ -n "$mandatory_interfaces" ] || return 1
+	while [ -n "$mandatory_interfaces" ]; do
+		interface="${mandatory_interfaces%%,*}"
+		[ -n "$interface" ] || return 1
+		hostapd_socket_exists "$interface" || return 1
+		[ "$mandatory_interfaces" = "$interface" ] && break
+		mandatory_interfaces="${mandatory_interfaces#*,}"
+	done
 }
 
 register_process() {
+	# shellcheck disable=SC3043
 	local name="$1"
+	# shellcheck disable=SC3043
 	local executable="$2"
 	procd_open_instance "$name"
 	procd_set_param command "$executable"
@@ -40,7 +85,9 @@ start_service() {
 
 	register_process transport "$PRPLMESH_DIR/bin/ieee1905_transport"
 	register_process controller "$PRPLMESH_DIR/bin/beerocks_controller"
-	register_process agent "$PRPLMESH_DIR/bin/beerocks_agent"
+	if ! controller_only; then
+		register_process agent "$PRPLMESH_DIR/bin/beerocks_agent"
+	fi
 }
 
 service_triggers() {

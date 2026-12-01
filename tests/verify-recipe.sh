@@ -6,7 +6,7 @@ repo_root=$(cd -- "$script_dir/.." && pwd)
 package_dir="$repo_root/package/prplmesh-stock"
 
 grep -qxF 'PKG_VERSION:=6.0.1' "$package_dir/Makefile"
-grep -qxF 'PKG_RELEASE:=1' "$package_dir/Makefile"
+grep -qxF 'PKG_RELEASE:=2' "$package_dir/Makefile"
 grep -qxF 'PKG_HASH:=68602c7bdf521de1797c0e58e66bb45cf105726dfd5a75d8429038012e19a702' \
     "$package_dir/Makefile"
 grep -qxF 'HOSTAPD_SOURCE_VERSION:=ca266cc24d8705eb1a2a0857ad326e48b1408b20' \
@@ -26,6 +26,55 @@ grep -q "option enabled '0'" "$config"
 [[ $(grep -c "option key 'REPLACE_WITH_A_STRONG_PASSWORD'" "$config") -eq 2 ]]
 [[ $(grep -c "option key_passphrase 'REPLACE_WITH_A_STRONG_PASSWORD'" "$config") -eq 1 ]]
 
+init_script="$package_dir/files/prplmesh.init"
+grep -q 'prplmesh.config.mandatory_interfaces' "$init_script"
+grep -q "controller_only" "$init_script"
+grep -q "prplmesh.config.management_mode" "$init_script"
+grep -q "prplmesh.config.backhaul_wire_iface" "$init_script"
+if grep -Eq '/var/run/hostapd/wl[01]-ap0' "$init_script"; then
+	echo 'Init script hardcodes target interfaces instead of reading UCI' >&2
+	exit 1
+fi
+
+# The path is computed from the checked-out repository root.
+# shellcheck disable=SC1090
+source "$init_script"
+uci() {
+	if [[ "${1:-}" == "-q" && "${2:-}" == "get" ]]; then
+		case "${3:-}" in
+			prplmesh.config.management_mode) printf '%s\n' "$TEST_MGMT_MODE" ;;
+			prplmesh.config.mandatory_interfaces) printf '%s\n' 'wl0-ap0,wl1-ap0' ;;
+			prplmesh.config.backhaul_wire_iface) printf '%s\n' 'br-lan' ;;
+			prplmesh.config.enabled) printf '%s\n' '1' ;;
+			*) return 1 ;;
+		esac
+	else
+		return 1
+	fi
+}
+prplmesh_executable_exists() {
+	return 0
+}
+checked_interfaces=''
+hostapd_socket_exists() {
+	checked_interfaces="${checked_interfaces:+$checked_interfaces,}$1"
+}
+backhaul_iface_exists() {
+	[[ "${1:-}" == "br-lan" ]]
+}
+
+# AX6S agent mode: both hostapd sockets required.
+TEST_MGMT_MODE='Multi-AP-Controller-and-Agent'
+checked_interfaces=''
+preflight
+[[ "$checked_interfaces" == 'wl0-ap0,wl1-ap0' ]]
+
+# NanoPi controller-only: no hostapd sockets, backhaul only.
+TEST_MGMT_MODE='Multi-AP-Controller'
+checked_interfaces=''
+preflight
+[[ -z "$checked_interfaces" ]]
+
 if grep -ERInq \
     '([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}|([0-9]{1,3}\.){3}[0-9]{1,3}' \
     "$package_dir"; then
@@ -34,4 +83,4 @@ if grep -ERInq \
 fi
 
 (cd "$repo_root" && sha256sum -c SOURCE-SHA256SUMS.txt)
-printf 'REVISION_1_RECIPE=PASS\n'
+printf 'REVISION_2_RECIPE=PASS\n'
