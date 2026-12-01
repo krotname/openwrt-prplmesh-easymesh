@@ -279,15 +279,15 @@ The following commands pin the documented v1.1.0 artifact (not `latest`):
 cd /tmp
 wget -O prplmesh-stock-6.0.1-r3-aarch64_generic.apk \
   https://github.com/krotname/openwrt-prplmesh-easymesh/releases/download/v1.1.0/prplmesh-stock-6.0.1-r3-aarch64_generic.apk
-wget -O SHA256SUMS \
-  https://github.com/krotname/openwrt-prplmesh-easymesh/releases/download/v1.1.0/SHA256SUMS
-sha256sum -c SHA256SUMS
+wget -O SHA256SUMS-aarch64_generic \
+  https://github.com/krotname/openwrt-prplmesh-easymesh/releases/download/v1.1.0/SHA256SUMS-aarch64_generic
+sha256sum -c SHA256SUMS-aarch64_generic
 ```
 
 Expected APK SHA-256 for v1.1.0 (`aarch64_generic`):
 
 ```text
-2cc4c3f8e1565cae14fad2bc6dcb11343ba66dbd0e27682983a5785d03f871f4
+b902f819f02cfe9b10f59aef1c229ff5a66a5c2db315f7566da2af8841e76491
 ```
 
 Do not use `--allow-untrusted` until the checksum reports `OK`.
