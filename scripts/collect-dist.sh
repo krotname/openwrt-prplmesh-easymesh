@@ -23,7 +23,7 @@ repo_root=$(cd -- "$script_dir/.." && pwd)
 verify_script="$repo_root/scripts/verify-revision-2.sh"
 
 [[ -d "$task_root" ]] || { echo "TASK_ROOT missing: $task_root" >&2; exit 1; }
-[[ -x "$verify_script" ]] || { echo "Verify script missing: $verify_script" >&2; exit 1; }
+[[ -f "$verify_script" ]] || { echo "Verify script missing: $verify_script" >&2; exit 1; }
 
 rm -rf -- "$dist"
 mkdir -p "$dist"
