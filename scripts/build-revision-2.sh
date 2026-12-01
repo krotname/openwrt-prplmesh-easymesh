@@ -86,6 +86,12 @@ make FORCE=1 package/libjson-c/download \
      package/uci/download \
      package/prplmesh-stock/download
 
+# Pre-fetch the implicit compile chain (toolchain + kernel headers) while the
+# network is still available: package/prplmesh-stock/compile builds them first
+# and would otherwise try to download inside the network-disabled namespace.
+make FORCE=1 package/toolchain/download \
+     package/kernel/linux/download
+
 command -v unshare >/dev/null
 unshare -Un --map-auto make FORCE=1 -j"$jobs" package/prplmesh-stock/compile
 
