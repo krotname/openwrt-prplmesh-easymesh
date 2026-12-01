@@ -169,7 +169,10 @@ run_prepare() {
     make FORCE=1 defconfig
     grep -qxF 'CONFIG_PACKAGE_prplmesh-stock=m' .config
     for lua_pkg in lua lua-examples luac liblua libubox-lua libuci-lua libubus-lua; do
-        grep -qxF "# CONFIG_PACKAGE_${lua_pkg} is not set" .config
+        if grep -q "^CONFIG_PACKAGE_${lua_pkg}=[ym]$" .config; then
+            echo "Lua family package unexpectedly selected: $lua_pkg" >&2
+            exit 1
+        fi
     done
 
     make FORCE=1 package/libjson-c/download \
