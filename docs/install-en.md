@@ -224,3 +224,169 @@ wifi reload
 The full `sysupgrade -r` restore path replaces system configuration and
 requires a reboot. Use it only as a recovery operation, from the verified
 off-device archive, following the official OpenWrt backup/restore procedure.
+
+## Appendix A. NanoPi R28S controller-only (v1.1.0)
+
+This appendix covers the FriendlyElec NanoPi R28S as a wired EasyMesh
+controller for the existing Mercusys nodes. The AX6S sections above are
+unchanged and still describe the v1.0.0 `aarch64_cortex-a53` artifact.
+The R28S has no Wi-Fi of its own: it runs the controller, never the agent,
+and never replaces `wpad`, `hostapd` or `wpa_supplicant` (there are none to
+replace on this target).
+
+### A.1. Compatibility gate
+
+| Item | Supported release binary |
+|---|---|
+| Router | FriendlyElec NanoPi R28S (`friendlyelec,nanopi-r28s`) |
+| OpenWrt target | `rockchip/armv8` |
+| Package architecture | `aarch64_generic` |
+| Firmware line | FriendlyWrt/OpenWrt `25.12.5` series |
+| Required backhaul | wired `br-lan` |
+| Required mode | `option management_mode 'Multi-AP-Controller'` |
+
+Do not install the `aarch64_generic` binary on the AX6S or any other
+router, architecture, OpenWrt release or development snapshot. Use a wired
+management connection and keep physical recovery access. Run these
+read-only checks first:
+
+```sh
+ubus call system board
+. /etc/os-release
+printf 'release=%s target=%s\n' "$VERSION_ID" "$OPENWRT_BOARD"
+apk --print-arch
+uci show network | grep -E 'device|ports'
+ip link show br-lan
+ls /var/run/hostapd/ 2>/dev/null || echo 'no hostapd (expected)'
+```
+
+Stop if the board name, target, release or architecture differs. The R28S
+must show `aarch64` from `apk --print-arch` and an existing `br-lan`;
+an empty or missing `/var/run/hostapd/` is the expected controller-only
+state, not an error.
+
+### A.2. Backup
+
+Same off-device procedure as section 2, executed on the R28S, with the
+archive copied to another machine and the SHA-256 compared before
+continuing. A backup left only under `/tmp` is not a recovery copy.
+
+### A.3. Download and verify
+
+The following commands pin the documented v1.1.0 artifact (not `latest`):
+
+```sh
+cd /tmp
+wget -O prplmesh-stock-6.0.1-r3-aarch64_generic.apk \
+  https://github.com/krotname/openwrt-prplmesh-easymesh/releases/download/v1.1.0/prplmesh-stock-6.0.1-r3-aarch64_generic.apk
+wget -O SHA256SUMS-aarch64_generic \
+  https://github.com/krotname/openwrt-prplmesh-easymesh/releases/download/v1.1.0/SHA256SUMS-aarch64_generic
+sha256sum -c SHA256SUMS-aarch64_generic
+```
+
+Expected APK SHA-256 for v1.1.0 (`aarch64_generic`):
+
+```text
+b902f819f02cfe9b10f59aef1c229ff5a66a5c2db315f7566da2af8841e76491
+```
+
+Do not use `--allow-untrusted` until the checksum reports `OK`.
+
+### A.4. Install, but do not start
+
+```sh
+cat /etc/apk/repositories.d/distfeeds.list
+apk update
+apk add --allow-untrusted ./prplmesh-stock-6.0.1-r3-aarch64_generic.apk
+apk list -I 'prplmesh-stock'
+uci -q get prplmesh.config.enabled
+```
+
+The last command must print `0`. Fully offline alternative:
+
+```sh
+apk --network=no --allow-untrusted add ./prplmesh-stock-6.0.1-r3-aarch64_generic.apk
+```
+
+Do not run `apk upgrade`.
+
+### A.5. Controller-only mapping
+
+Edit `/etc/config/prplmesh` (controller-only: wired backhaul,
+platform-manager-only agent, no hostapd sockets, no `mandatory_interfaces`):
+
+```sh
+uci set prplmesh.config.management_mode='Multi-AP-Controller'
+uci set prplmesh.config.backhaul_wire_iface='br-lan'
+uci delete prplmesh.config.mandatory_interfaces 2>/dev/null || true
+vi /etc/config/prplmesh
+```
+
+Replace every `REPLACE_WITH_SSID`, `key_passphrase` and BSS-profile `key`
+placeholder with the intended values, then run the validation gate:
+
+```sh
+if grep -n 'REPLACE_WITH' /etc/config/prplmesh; then
+    echo 'STOP: unresolved placeholders remain'
+    exit 1
+fi
+uci -q show prplmesh
+uci changes prplmesh
+uci commit prplmesh
+```
+
+There is intentionally no `test -S /var/run/hostapd/...` step here: the
+R28S has no radios, and the init preflight requires only
+`ieee1905_transport`, `beerocks_controller` and the `br-lan` backhaul.
+
+### A.6. Controlled first start
+
+Start only from the wired session:
+
+```sh
+uci set prplmesh.config.enabled='1'
+uci commit prplmesh
+/etc/init.d/prplmesh enable
+/etc/init.d/prplmesh start
+sleep 5
+/etc/init.d/prplmesh status
+ps w | grep -E '[i]eee1905_transport|[b]eerocks_(controller|agent)'
+ls -l /tmp/beerocks/uds_controller
+/opt/prplmesh/bin/beerocks_cli -c bml_nw_map_query
+logread -e prplmesh | tail -n 100
+```
+
+Controller mode starts transport and controller. The local agent remains
+stopped; no platform-manager socket is required. The BML query must connect
+through the controller socket and return `BML_RET_OK`.
+
+Accept the deployment only if all of the following are true:
+
+- the wired management session and the normal LAN gateway remain reachable;
+- `ieee1905_transport` and `beerocks_controller` remain running without a
+  restart loop; `beerocks_agent` remains stopped;
+- the existing LAN bridge, DHCP, VLANs/segmentation and management-only
+  access are unchanged; previously reachable LAN/DIRECT services answer;
+- each expected EasyMesh agent appears as a distinct active node with an
+  Ethernet (not wireless repeater) backhaul path;
+- the exact SSID/security profile is correct on every intended band of the
+  member APs.
+
+These are deployment checks, not claims that 802.11r/FT, MLO or lossless
+roaming is active. Physical radio and roaming walk tests are separate and
+are reported as not performed unless explicitly executed.
+
+### A.7. Stop, remove or roll back
+
+```sh
+uci set prplmesh.config.enabled='0'
+uci commit prplmesh
+/etc/init.d/prplmesh stop
+/etc/init.d/prplmesh disable
+```
+
+To uninstall: `apk del prplmesh-stock`. Only one EasyMesh controller may
+be active per segment: while the R28S controller is enabled, the AX6S
+controller must stay disabled (and vice versa during migration). For full
+system recovery use the verified off-device archive with `sysupgrade -r`
+as a reboot-required recovery operation.

@@ -1,7 +1,7 @@
 # Revision 1 package and reproducible recipe
 
 This document describes the original v1.0.0/r1 release. Check out that tag to
-reproduce it; the current source recipe is [Revision 2](revision-2.md).
+reproduce it; the current source recipe is [Revision 3](revision-3.md).
 
 Revision 1 packages prplMesh 6.0.1 for stock OpenWrt UCI/nl80211 on the
 Xiaomi/Redmi AX6S (`mediatek/mt7622`, `aarch64_cortex-a53`). The service is

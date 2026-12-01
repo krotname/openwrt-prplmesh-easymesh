@@ -77,7 +77,7 @@ command -v unshare >/dev/null
 unshare -n make -j"$jobs" package/prplmesh-stock/compile
 
 mapfile -t artifacts < <(find bin/packages -type f \
-    -name 'prplmesh-stock-6.0.1-r2.apk' -print | sort)
+    -name 'prplmesh-stock-6.0.1-r3.apk' -print | sort)
 [[ ${#artifacts[@]} -eq 1 ]] || {
     echo "Expected one current-recipe APK, got ${#artifacts[@]}" >&2
     exit 1

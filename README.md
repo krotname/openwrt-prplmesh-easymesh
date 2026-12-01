@@ -72,7 +72,9 @@ The [build recipe and patches](docs/revision-1.md) are kept next to the [ready-t
 
 ## Install or rebuild
 
-The released APK was built and tested for **OpenWrt 25.12.5 on the Xiaomi/Redmi AX6S (`mediatek/mt7622`, `aarch64_cortex-a53`)**. It is not a universal package for every router with the same CPU architecture. The [English](docs/install-en.md) and [Russian](docs/install-ru.md) installation guides cover the compatibility gate, off-device backup, SHA-256 verification, placeholder mapping, controlled startup, acceptance checks, removal and rollback. The reproducible [build recipe](docs/revision-1.md) is the path for another target.
+The v1.0.0 APK was built and tested for **OpenWrt 25.12.5 on the Xiaomi/Redmi AX6S (`mediatek/mt7622`, `aarch64_cortex-a53`)**. It is not a universal package for every router with the same CPU architecture. The [English](docs/install-en.md) and [Russian](docs/install-ru.md) installation guides cover the compatibility gate, off-device backup, SHA-256 verification, placeholder mapping, controlled startup, acceptance checks, removal and rollback. The reproducible [build recipe](docs/revision-1.md) is the path for another target.
+
+v1.1.0 keeps the AX6S controller+agent path and adds a controller-only build for **FriendlyElec NanoPi R28S (`rockchip/armv8`, `aarch64_generic`, wired backhaul `br-lan`, no local radios)**. See the [Revision 3 recipe](docs/revision-3.md) for both SDK hashes, expected architectures and the controller-only mapping. Do not install either binary on another router, architecture, OpenWrt release or development snapshot.
 
 The package ships disabled and its public example contains no private SSID, password, address or hardware identifier. That is intentional: enabling a radio-control service with copied credentials would be a much worse default than requiring five minutes of local configuration.
 
