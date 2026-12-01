@@ -15,7 +15,7 @@ SDK hashes:
 
 ```text
 mediatek/mt7622: 0bd25a391256dbe9ad1f9c6f313364b1f9eddcc0e280c829d644034981ad8306
-rockchip/armv8: 59194a023968398af64bfa7d8bc3eac322641f6dc9cdbade28a4a7d176eba
+rockchip/armv8: 59194a023968398af64bfa7d8bc3eac322641f6dc9cdbade28a4d9dd41866eba
 ```
 
 The service stays disabled after installation and the shipped configuration
