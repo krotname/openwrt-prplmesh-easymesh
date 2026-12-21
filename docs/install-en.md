@@ -227,6 +227,8 @@ off-device archive, following the official OpenWrt backup/restore procedure.
 
 ## Appendix A. NanoPi R28S controller-only (v1.1.0)
 
+[Revision 4](revision-4.md) fixes wired topology replies in controller-only mode. The commands below remain pinned to v1.1.0 for reproducibility.
+
 This appendix covers the FriendlyElec NanoPi R28S as a wired EasyMesh
 controller for the existing Mercusys nodes. The AX6S sections above are
 unchanged and still describe the v1.0.0 `aarch64_cortex-a53` artifact.

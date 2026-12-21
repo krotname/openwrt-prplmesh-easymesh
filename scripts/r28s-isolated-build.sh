@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Host-side wrapper for NanoPi R28S / AX6S revision-3 builds on Black.
+# Host-side wrapper for NanoPi R28S / AX6S revision-4 builds on Black.
 #
 # Runs prepare (network allowed) and compile (PrivateNetwork=yes) each in its
 # own systemd transient unit under User=krt, fully unprivileged inside.
