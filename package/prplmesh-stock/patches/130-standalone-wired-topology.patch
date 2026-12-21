@@ -1,0 +1,106 @@
+--- a/controller/src/beerocks/master/controller.cpp
++++ b/controller/src/beerocks/master/controller.cpp
+@@ -48,6 +48,7 @@
+ #include <tlvf/ieee_1905_1/eMessageType.h>
+ #include <tlvf/ieee_1905_1/tlvAlMacAddress.h>
+ #include <tlvf/ieee_1905_1/tlvAutoconfigFreqBand.h>
++#include <tlvf/ieee_1905_1/tlvDeviceInformation.h>
+ #include <tlvf/ieee_1905_1/tlvEndOfMessage.h>
+ #include <tlvf/ieee_1905_1/tlvSearchedRole.h>
+ #include <tlvf/ieee_1905_1/tlvSupportedFreqBand.h>
+@@ -291,7 +292,7 @@
+     transaction.add_rollback_action([&]() { m_broker_client->clear_handlers(); });
+ 
+     // Subscribe for the reception of CMDU messages that this process is interested in
+-    if (!m_broker_client->subscribe(std::set<ieee1905_1::eMessageType>{
++    std::set<ieee1905_1::eMessageType> subscriptions = {
+             ieee1905_1::eMessageType::ACK_MESSAGE,
+             ieee1905_1::eMessageType::AP_AUTOCONFIGURATION_SEARCH_MESSAGE,
+             ieee1905_1::eMessageType::AP_AUTOCONFIGURATION_WSC_MESSAGE,
+@@ -326,7 +327,11 @@
+             ieee1905_1::eMessageType::TRIGGER_CHANNEL_SWITCH_ANNOUNCEMENT_RESPONSE_MESSAGE,
+             ieee1905_1::eMessageType::EARLY_AP_CAPABILITY_REPORT_MESSAGE,
+             ieee1905_1::eMessageType::AVAILABLE_SPECTRUM_INQUIRY_MESSAGE,
+-        })) {
++    };
++    if (database.config.management_mode == BPL_MGMT_MODE_MULTIAP_CONTROLLER) {
++        subscriptions.insert(ieee1905_1::eMessageType::TOPOLOGY_QUERY_MESSAGE);
++    }
++    if (!m_broker_client->subscribe(subscriptions)) {
+         LOG(ERROR) << "Failed subscribing to the Bus";
+         return false;
+     }
+@@ -571,6 +576,73 @@
+     if (dst_mac != beerocks::net::network_utils::MULTICAST_1905_MAC_ADDR &&
+         dst_mac != database.get_local_bridge_mac()) {
+         return false;
++    }
++
++    // With no local agent, answer directed queries for this wired AL only.
++    // Do not answer relayed discovery traffic or advertise agent/AP services.
++    if (cmdu_rx.getMessageType() == ieee1905_1::eMessageType::TOPOLOGY_QUERY_MESSAGE) {
++        const auto &al_mac = database.get_local_bridge_mac();
++        if (database.config.management_mode != BPL_MGMT_MODE_MULTIAP_CONTROLLER ||
++            dst_mac != al_mac || src_mac == al_mac || (src_mac.oct[0] & 1)) {
++            return false;
++        }
++
++        if (!cmdu_tx.create(cmdu_rx.getMessageId(),
++                            ieee1905_1::eMessageType::TOPOLOGY_RESPONSE_MESSAGE)) {
++            return false;
++        }
++        auto device = cmdu_tx.addClass<ieee1905_1::tlvDeviceInformation>();
++        if (!device) {
++            return false;
++        }
++        device->mac() = al_mac;
++        auto local = device->create_local_interface_list();
++        if (!local) {
++            return false;
++        }
++
++        // The transport uses one logical bridge. Its members may share the AL
++        // MAC. Never report them as additional devices or invent a radio.
++        local->mac()        = al_mac;
++        local->media_type() = ieee1905_1::eMediaType::UNKNOWN_MEDIA;
++        char name[IF_NAMESIZE] = {};
++        uint32_t speed = 0, maximum = 0;
++        bool full_duplex = false;
++        if (if_indextoname(iface_index, name) &&
++            beerocks::net::network_utils::linux_iface_get_link_settings(name, speed, maximum,
++                                                                         full_duplex)) {
++            const auto rate = maximum ? maximum : speed;
++            if (rate >= 1000 && rate != UINT32_MAX) {
++                local->media_type() = ieee1905_1::eMediaType::IEEE_802_3AB_GIGABIT_ETHERNET;
++            } else if (rate == 100) {
++                local->media_type() = ieee1905_1::eMediaType::IEEE_802_3U_FAST_ETHERNET;
++            }
++        }
++        if (!device->add_local_interface_list(local)) {
++            return false;
++        }
++
++        auto services = cmdu_tx.addClass<wfa_map::tlvSupportedService>();
++        if (!services || !services->alloc_supported_service_list()) {
++            return false;
++        }
++        auto service = services->supported_service_list(0);
++        if (!std::get<0>(service)) {
++            return false;
++        }
++        std::get<1>(service) =
++            wfa_map::tlvSupportedService::eSupportedService::MULTI_AP_CONTROLLER;
++
++        // Match the profile advertised in the controller's search response.
++        if (cmdu_rx.getClass<wfa_map::tlvProfile2MultiApProfile>()) {
++            auto profile = cmdu_tx.addClass<wfa_map::tlvProfile2MultiApProfile>();
++            if (!profile) {
++                return false;
++            }
++            profile->profile() =
++                wfa_map::tlvProfile2MultiApProfile::eMultiApProfile::MULTIAP_PROFILE_1;
++        }
++        return send_cmdu_to_broker(cmdu_tx, src_mac, al_mac);
+     }
+ 
+     // TODO: Add optimization of PID filtering for cases like the following:
