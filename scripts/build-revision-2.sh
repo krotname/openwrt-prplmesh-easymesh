@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Revision-4 reproducible build: prepare (network allowed) + compile.
+# Revision-5 reproducible build: prepare (network allowed) + compile.
 #
 # Split for systemd transient-unit isolation on the build host:
 #   prepare : extract SDK, feeds update/install, defconfig, downloads.
@@ -220,9 +220,9 @@ run_compile() {
     make FORCE=1 -j"$jobs" package/prplmesh-stock/compile
 
     mapfile -t artifacts < <(find bin/packages -type f \
-        -name 'prplmesh-stock-6.0.1-r4.apk' -print | sort)
+        -name 'prplmesh-stock-6.0.1-r5.apk' -print | sort)
     [[ ${#artifacts[@]} -eq 1 ]] || {
-        echo "Expected one Revision 4 APK, got ${#artifacts[@]}" >&2
+        echo "Expected one Revision 5 APK, got ${#artifacts[@]}" >&2
         exit 1
     }
 
