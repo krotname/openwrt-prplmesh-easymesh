@@ -25,6 +25,11 @@ apk_tool="$sdk/staging_dir/host/bin/apk"
 
 metadata=$("$apk_tool" adbdump "$apk_file")
 grep -q '^  name: prplmesh-stock$' <<<"$metadata"
+# Use the full current verifier for packages built from this checkout.
+if grep -qxF '  version: 6.0.1-r6' <<<"$metadata"; then
+    exec bash "$repo_root/scripts/verify-revision-2.sh" "$sdk" "$apk_file" \
+        "$checksum_file" "$payload_manifest" aarch64_cortex-a53
+fi
 grep -q '^  version: 6\.0\.1-r1$' <<<"$metadata"
 grep -q '^  arch: aarch64_cortex-a53$' <<<"$metadata"
 
@@ -53,8 +58,8 @@ for path in "${required[@]}"; do
     [[ -f "$extract_root/$path" ]] || { echo "Missing payload: $path" >&2; exit 1; }
 done
 
-if find "$extract_root" -type f -printf '%P\n' | \
-    grep -Eq '(^|/)(wpad|hostapd|wpa_supplicant)([^/]*)$'; then
+if find "$extract_root" \( -type f -o -type l \) -printf '%P\n' | \
+    grep -E '(^|/)(wpad|hostapd|wpa_supplicant)([^/]*)$' >/dev/null; then
     echo "Package contains a forbidden replacement Wi-Fi daemon" >&2
     exit 1
 fi

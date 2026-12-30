@@ -6,7 +6,7 @@ repo_root=$(cd -- "$script_dir/.." && pwd)
 package_dir="$repo_root/package/prplmesh-stock"
 
 grep -qxF 'PKG_VERSION:=6.0.1' "$package_dir/Makefile"
-grep -qxF 'PKG_RELEASE:=5' "$package_dir/Makefile"
+grep -qxF 'PKG_RELEASE:=6' "$package_dir/Makefile"
 grep -qxF 'PKG_HASH:=68602c7bdf521de1797c0e58e66bb45cf105726dfd5a75d8429038012e19a702' \
     "$package_dir/Makefile"
 grep -qxF 'HOSTAPD_SOURCE_VERSION:=ca266cc24d8705eb1a2a0857ad326e48b1408b20' \
@@ -37,10 +37,15 @@ if grep -ERInq \
 fi
 
 (cd "$repo_root" && sha256sum -c SOURCE-SHA256SUMS.txt)
+for builder in "$repo_root"/scripts/build-revision-*.sh; do
+    grep -qF 'prplmesh-stock-6.0.1-r6.apk' "$builder"
+done
+grep -qF 'version: 6.0.1-r6' "$repo_root/scripts/verify-revision-1.sh"
+bash "$script_dir/payload-links.sh"
 bash "$script_dir/controller-mode.sh"
 bash "$script_dir/isolated-build-wrapper.sh"
 bash "$script_dir/collect-dist-safety.sh"
 bash "$script_dir/config-migration.sh"
 bash "$script_dir/wired-topology.sh"
 python3 "$script_dir/retired-ports.py"
-printf 'REVISION_5_RECIPE=PASS\n'
+printf 'REVISION_6_RECIPE=PASS\n'

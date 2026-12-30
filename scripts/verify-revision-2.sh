@@ -36,7 +36,7 @@ actual_apk_sha256=${actual_apk_sha256%% *}
 
 metadata=$("$apk_tool" adbdump "$apk_file")
 grep -q '^  name: prplmesh-stock$' <<<"$metadata"
-grep -q '^  version: 6\.0\.1-r5$' <<<"$metadata"
+grep -q '^  version: 6\.0\.1-r6$' <<<"$metadata"
 grep -q "^  arch: $expected_arch$" <<<"$metadata"
 
 extract_root=$(mktemp -d)
@@ -77,8 +77,8 @@ done
 [[ -f "$extract_root/opt/prplmesh/config/version" ]]
 [[ ! -L "$extract_root/opt/prplmesh/config/version" ]]
 
-if find "$extract_root" -type f -printf '%P\n' |
-    grep -Eq '(^|/)(wpad|hostapd|wpa_supplicant)([^/]*)$'; then
+if find "$extract_root" \( -type f -o -type l \) -printf '%P\n' |
+    grep -E '(^|/)(wpad|hostapd|wpa_supplicant)([^/]*)$' >/dev/null; then
     echo "Package contains a forbidden replacement Wi-Fi daemon" >&2
     exit 1
 fi
@@ -86,4 +86,4 @@ fi
 (cd "$extract_root" && find . -type f -print0 | LC_ALL=C sort -z |
     xargs -0 sha256sum) | diff -u "$payload_manifest" -
 
-printf 'REVISION_5_VERIFY=PASS arch=%s\n' "$expected_arch"
+printf 'REVISION_6_VERIFY=PASS arch=%s\n' "$expected_arch"
