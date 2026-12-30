@@ -1,6 +1,6 @@
 # Budget Wi-Fi 7 Mesh on OpenWrt: Xiaomi AX6S and Mercusys
 
-[v1.2.0 · OpenWrt 25.12.5 · prplMesh 6.0.1-r6](docs/revision-6.md)
+[v1.2.1 · OpenWrt 25.12.5 · prplMesh 6.0.1-r7](docs/revision-7.md)
 
 [Revision 4](docs/revision-4.md) adds wired Topology Responses in the standalone controller role. The installation examples pin earlier releases.
 

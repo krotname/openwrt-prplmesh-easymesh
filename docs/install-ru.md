@@ -1,6 +1,6 @@
 # Установка `prplmesh-stock` на OpenWrt
 
-[v1.2.0 · OpenWrt 25.12.5 · prplMesh 6.0.1-r6](revision-6.md)
+[v1.2.1 · OpenWrt 25.12.5 · prplMesh 6.0.1-r7](revision-7.md)
 
 **[English version](install-en.md)** · **[Релиз v1.0.0](https://github.com/krotname/openwrt-prplmesh-easymesh/releases/tag/v1.0.0)** · **[Воспроизводимая сборка](revision-1.md)**
 
