@@ -1,6 +1,10 @@
 # Установка `prplmesh-stock` на OpenWrt
 
-[v1.2.1 · OpenWrt 25.12.5 · prplMesh 6.0.1-r7](revision-7.md)
+[v6.3.1 · OpenWrt 25.12.5 · prplmesh-stock 6.3.1-r1 · prplMesh 6.3.0](release-6.3.1.md)
+
+**[Установка и обновление с 6.0.1-r7](release-6.3.1.md#обновление).** Ниже — исторические инструкции для AX6S (v1.0.0) и NanoPi R28S (v1.1.0). Не выполняйте их команды загрузки и установки для v6.3.1.
+
+## Архив: v1.0.0 и v1.1.0
 
 **[English version](install-en.md)** · **[Релиз v1.0.0](https://github.com/krotname/openwrt-prplmesh-easymesh/releases/tag/v1.0.0)** · **[Воспроизводимая сборка](revision-1.md)**
 

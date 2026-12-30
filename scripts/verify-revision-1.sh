@@ -26,7 +26,7 @@ apk_tool="$sdk/staging_dir/host/bin/apk"
 metadata=$("$apk_tool" adbdump "$apk_file")
 grep -q '^  name: prplmesh-stock$' <<<"$metadata"
 # Use the full current verifier for packages built from this checkout.
-if grep -qxF '  version: 6.0.1-r7' <<<"$metadata"; then
+if grep -qxF '  version: 6.3.1-r1' <<<"$metadata"; then
     exec bash "$repo_root/scripts/verify-revision-2.sh" "$sdk" "$apk_file" \
         "$checksum_file" "$payload_manifest" aarch64_cortex-a53
 fi

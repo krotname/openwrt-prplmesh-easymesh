@@ -1,8 +1,10 @@
 # Budget Wi-Fi 7 Mesh on OpenWrt: Xiaomi AX6S and Mercusys
 
-[v1.2.1 · OpenWrt 25.12.5 · prplMesh 6.0.1-r7](docs/revision-7.md)
+[v6.3.1 · OpenWrt 25.12.5 · prplmesh-stock 6.3.1-r1 · prplMesh 6.3.0](docs/release-6.3.1.md)
 
-[Revision 4](docs/revision-4.md) adds wired Topology Responses in the standalone controller role. The installation examples pin earlier releases.
+[Upgrade from 6.0.1-r7](docs/release-6.3.1.md#upgrade) · [Обновление с 6.0.1-r7](docs/release-6.3.1.md#обновление) · [Previous release](docs/revision-7.md)
+
+The field reports below describe earlier builds, not acceptance tests for v6.3.1.
 
 [English](README.en.md)
 
@@ -72,7 +74,7 @@ The public build recipe therefore does four useful things:
 3. applies a minimal, reviewable patch series;
 4. verifies that the package does not replace `wpad`, `hostapd` or `wpa_supplicant`.
 
-The [build recipe and patches](docs/revision-1.md) are kept next to the [ready-to-install APK and SHA-256 file](https://github.com/krotname/openwrt-prplmesh-easymesh/releases/latest), so the binary can be checked against the documented inputs rather than treated as an opaque attachment.
+Use the [current recipe](package/prplmesh-stock/Makefile) and [patches](package/prplmesh-stock/patches/) for v6.3.1. The [original build notes](docs/revision-1.md) apply only to v1.0.0.
 
 ## Install or rebuild
 
