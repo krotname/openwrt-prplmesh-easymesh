@@ -1,0 +1,49 @@
+--- a/controller/src/beerocks/master/tasks/client_association_task.cpp
++++ b/controller/src/beerocks/master/tasks/client_association_task.cpp
+@@ -70,11 +70,13 @@
+     }
+ 
+     if (sta_assoc_tlv->association_event() ==
+         wfa_map::tlvClientAssociationEvent::eAssociationEvent::CLIENT_HAS_JOINED_THE_BSS) {
+         station->assoc_timestamp = ambiorix_dm->get_datamodel_time_format();
++#ifdef ENABLE_NBAPI
+         dm_add_sta_association_event(sta_assoc_tlv->client_mac(), sta_assoc_tlv->bssid());
++#endif
+ 
+         /*
+          * Even though client capabilities exist in a legacy vendor
+          * specific TLV, send a client capability query anyway to
+          * treat prplMesh and non-prplMesh agents the same way. This
+@@ -149,10 +151,17 @@
+     if (client_capability_report_tlv->result_code() !=
+         wfa_map::tlvClientCapabilityReport::SUCCESS) {
+         return true;
+     }
+ 
++    // Some agents return SUCCESS with no association frame. Do not index
++    // an empty TLVF list or replace previously learned station data.
++    if (client_capability_report_tlv->association_frame_length() == 0) {
++        LOG(WARNING) << "Client capability report contains no association frame";
++        return true;
++    }
++
+     std::string re_assoc_frame =
+         beerocks::utils::dump_buffer(client_capability_report_tlv->association_frame(),
+                                      client_capability_report_tlv->association_frame_length());
+     LOG(DEBUG) << "(Re)Association Request frame= " << re_assoc_frame;
+ 
+@@ -193,12 +202,14 @@
+     if (!result) {
+         LOG(ERROR) << "Failed to save station capabilities.";
+         return false;
+     }
+ 
++#ifdef ENABLE_NBAPI
+     // Save station capabilities into DM AssocEvent object
+     dm_add_sta_association_event_caps(client_info_tlv->client_mac(), client_info_tlv->bssid());
++#endif
+ 
+     // Save ClientCapabilities to Station and AssocEvent object
+     result = m_database.set_client_capabilities(sta_mac, re_assoc_frame, m_database);
+     if (!result) {
+         LOG(ERROR) << "Failed to save client capabilities.";

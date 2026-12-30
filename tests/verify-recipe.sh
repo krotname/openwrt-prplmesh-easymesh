@@ -6,7 +6,7 @@ repo_root=$(cd -- "$script_dir/.." && pwd)
 package_dir="$repo_root/package/prplmesh-stock"
 
 grep -qxF 'PKG_VERSION:=6.0.1' "$package_dir/Makefile"
-grep -qxF 'PKG_RELEASE:=6' "$package_dir/Makefile"
+grep -qxF 'PKG_RELEASE:=7' "$package_dir/Makefile"
 grep -qxF 'PKG_HASH:=68602c7bdf521de1797c0e58e66bb45cf105726dfd5a75d8429038012e19a702' \
     "$package_dir/Makefile"
 grep -qxF 'HOSTAPD_SOURCE_VERSION:=ca266cc24d8705eb1a2a0857ad326e48b1408b20' \
@@ -16,7 +16,7 @@ grep -qxF 'HOSTAPD_MIRROR_HASH:=59ac677093f524ff98588abd9f33805a336a6e929d681422
 
 mapfile -t project_patches < <(find "$package_dir/patches" -maxdepth 1 \
     -type f -name '*.patch' -printf '%f\n' | sort)
-[[ ${#project_patches[@]} -eq 6 ]]
+[[ ${#project_patches[@]} -eq 7 ]]
 [[ ${project_patches[0]} == 100-stock-platform.patch ]]
 [[ ${project_patches[1]} == 110-stock-wifi-hardening.patch ]]
 [[ ${project_patches[2]} == 120-standalone-controller-bml.patch ]]
@@ -24,6 +24,8 @@ mapfile -t project_patches < <(find "$package_dir/patches" -maxdepth 1 \
 [[ ${project_patches[4]} == 140-retired-bridge-ports.patch ]]
 
 [[ ${project_patches[5]} == 150-controller-optional-fields.patch ]]
+[[ ${project_patches[6]} == 160-client-report.patch ]]
+python3 "$script_dir/client-report.py"
 python3 "$script_dir/bss-fields.py"
 config="$package_dir/files/prplmesh.config"
 grep -q "option enabled '0'" "$config"
@@ -40,9 +42,9 @@ fi
 
 (cd "$repo_root" && sha256sum -c SOURCE-SHA256SUMS.txt)
 for builder in "$repo_root"/scripts/build-revision-*.sh; do
-    grep -qF 'prplmesh-stock-6.0.1-r6.apk' "$builder"
+    grep -qF 'prplmesh-stock-6.0.1-r7.apk' "$builder"
 done
-grep -qF 'version: 6.0.1-r6' "$repo_root/scripts/verify-revision-1.sh"
+grep -qF 'version: 6.0.1-r7' "$repo_root/scripts/verify-revision-1.sh"
 bash "$script_dir/payload-links.sh"
 bash "$script_dir/controller-mode.sh"
 bash "$script_dir/isolated-build-wrapper.sh"
@@ -50,4 +52,4 @@ bash "$script_dir/collect-dist-safety.sh"
 bash "$script_dir/config-migration.sh"
 bash "$script_dir/wired-topology.sh"
 python3 "$script_dir/retired-ports.py"
-printf 'REVISION_6_RECIPE=PASS\n'
+printf 'REVISION_7_RECIPE=PASS\n'
