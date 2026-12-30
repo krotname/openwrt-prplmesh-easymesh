@@ -59,7 +59,7 @@
  }
 --- a/framework/transport/ieee1905_transport/ieee1905_transport_packet_processing.cpp
 +++ b/framework/transport/ieee1905_transport/ieee1905_transport_packet_processing.cpp
-@@ -637,18 +637,27 @@
+@@ -637,18 +637,41 @@
          if (forward_to_network_interfaces || forward_to_bridge) {
              for (auto it = network_interfaces_.begin(); it != network_interfaces_.end(); ++it) {
                  auto &network_interface = it->second;
@@ -75,20 +75,34 @@
 -                     (forward_to_network_interfaces && !network_interface.is_bridge)) &&
 -                    (network_interface.fd) &&
 -                    (packet.dst_if_index == 0 || packet.dst_if_index == if_index) &&
-+                // An interface can remain down until a later link event. Looking up
-+                // a vanished name here triggers kernel module loading for each packet.
-+                if (!network_interface.fd ||
-+                    !(network_interface.is_bridge ? forward_to_bridge : forward_to_network_interfaces)) {
++                if (!(network_interface.is_bridge ? forward_to_bridge : forward_to_network_interfaces)) {
++                    continue;
++                }
++                // Never probe a detached member. A configured bridge may miss
++                // NEWLINK. Retry only on demand, without sending discovery.
++                if (!network_interface.fd &&
++                    (!network_interface.is_bridge ||
++                     std::chrono::steady_clock::now() < network_interface.retry_after)) {
 +                    continue;
 +                }
 +                const auto &ifname = network_interface.ifname;
 +                const auto if_index = if_nametoindex(ifname.c_str());
-+                if (network_interface.bound_index != if_index) {
-+                    // A bridge can be recreated with the same name. Its old
-+                    // AF_PACKET socket still refers to the previous device.
-+                    deactivate_interface(network_interface);
-+                    if (if_index && get_interface_mac_addr(if_index, network_interface.addr)) {
++                if (!network_interface.fd || network_interface.bound_index != if_index) {
++                    if (network_interface.fd) {
++                        deactivate_interface(network_interface);
++                    }
++                    if (if_index && (network_interface.is_bridge ||
++                                     get_interface_mac_addr(if_index, network_interface.addr))) {
 +                        activate_interface(network_interface);
++                    }
++                    if (!network_interface.fd && network_interface.is_bridge) {
++                        auto &delay = network_interface.retry_seconds;
++                        network_interface.retry_after =
++                            std::chrono::steady_clock::now() + std::chrono::seconds(delay);
++                        delay = delay < 30 ? delay * 2 : 60;
++                    } else if (network_interface.fd) {
++                        network_interface.retry_seconds = 1;
++                        network_interface.retry_after = {};
 +                    }
 +                }
 +                if (!if_index || !network_interface.fd || network_interface.bound_index != if_index) {
@@ -101,17 +115,19 @@
                      LOG(DEBUG) << "Forwarding the packet on " << ifname;
 --- a/framework/transport/ieee1905_transport/ieee1905_transport.h
 +++ b/framework/transport/ieee1905_transport/ieee1905_transport.h
-@@ -130,6 +130,7 @@
+@@ -130,6 +130,9 @@
          std::string bridge_name;
          /// is this interface a bridge interface
          bool is_bridge = false;
 +        unsigned int bound_index = 0;
++        unsigned int retry_seconds = 1;
++        std::chrono::steady_clock::time_point retry_after{};
      };
      // network interface status table
      // this table holds all the network interfaces that are to be used by
 --- a/framework/transport/ieee1905_transport/ieee1905_transport_network.cpp
 +++ b/framework/transport/ieee1905_transport/ieee1905_transport_network.cpp
-@@ -193,6 +193,11 @@
+@@ -193,6 +193,23 @@
      sockaddr.sll_family   = AF_PACKET;
      sockaddr.sll_protocol = htons(ETH_P_ALL);
      sockaddr.sll_ifindex  = if_nametoindex(interface.ifname.c_str());
@@ -120,14 +136,28 @@
 +        close(sockfd);
 +        return false;
 +    }
++    // Check the live bridge, not the state cache which may have missed a
++    // transition. Refresh its address even when NEWLINK arrived normally.
++    if (interface.is_bridge) {
++        struct ifreq flags = {};
++        if (!if_indextoname(sockaddr.sll_ifindex, flags.ifr_name) ||
++            ioctl(sockfd, SIOCGIFFLAGS, &flags) < 0 ||
++            !(flags.ifr_flags & IFF_UP) || !(flags.ifr_flags & IFF_RUNNING) ||
++            !get_interface_mac_addr(sockaddr.sll_ifindex, interface.addr)) {
++            close(sockfd);
++            return false;
++        }
++    }
      if (bind(sockfd, (struct sockaddr *)&sockaddr, sizeof(sockaddr)) < 0) {
          MAPF_ERR("cannot bind socket to interface for FD ("
                   << sockfd << "), error: \"" << strerror(errno) << "\" (" << errno << ").");
-@@ -200,6 +205,7 @@
+@@ -200,6 +217,9 @@
          return false;
      }
  
 +    interface.bound_index = sockaddr.sll_ifindex;
++    interface.retry_after = {};
++    interface.retry_seconds = 1;
      interface.fd = std::make_shared<Socket>(sockfd);
      LOG_IF(!sockfd, FATAL) << "Failed creating new Socket for FD (" << sockfd << ")";
  

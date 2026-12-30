@@ -12,6 +12,8 @@ forward = postimage[postimage.index("if (forward_to_network_interfaces"):]
 deleted = postimage[postimage.index("// Feed a real"):postimage.index("uint32_t iface_index = ifi->ifi_index;", postimage.index("// Feed a real"))]
 fixture = r"""
 #include <cassert>
+#include <chrono>
+static std::chrono::steady_clock::time_point clock_now;
 #include <cstring>
 #include <cstdint>
 #include <linux/rtnetlink.h>
@@ -67,13 +69,14 @@ void event(int type, unsigned index, bool name_first, size_t namesize, size_t ma
     @MONITOR@
 }
 #define if_nametoindex lookup
+static bool absent;
 static unsigned lookup(const char *s) {
     ++lookups;
     assert(strcmp(s, "retired") != 0);
-    return !strcmp(s,"bridge") ? 1 : !strcmp(s,"live") ? 2 : 0;
+    return !strcmp(s,"bridge") ? (absent ? 0 : 1) : !strcmp(s,"live") ? 2 : 0;
 }
 struct CmduRxMessage { enum { IF_TYPE_NET = 1 }; };
-struct Port { bool fd, is_bridge; std::string ifname; unsigned bound_index; unsigned char addr[6]{}; };
+struct Port { bool fd, is_bridge; std::string ifname; unsigned bound_index; unsigned char addr[6]{}; std::chrono::steady_clock::time_point retry_after{}; unsigned retry_seconds = 1; };
 static int closures, activations;
 static bool fail;
 static void deactivate_interface(Port &p) { p.fd = false; ++closures; }
@@ -82,11 +85,13 @@ static void activate_interface(Port &p) {
     ++activations;
     if (!fail) { p.bound_index = 1; p.fd = true; }
 }
+static Port bridge{true,true,"bridge",1};
 unsigned send(bool forward_to_bridge, bool forward_to_network_interfaces,
-              unsigned src = 0, unsigned dst = 0, unsigned bridge_index = 1) {
+              unsigned src = 0, unsigned dst = 0, unsigned bridge_index = 1, bool persist = false) {
     struct { unsigned src_if_type, src_if_index, dst_if_index; } packet{1,src,dst};
+    if (!persist) bridge = {true,true,"bridge",bridge_index};
     std::map<int, Port> network_interfaces_ = {
-        {0,{false,false,"retired",4}}, {1,{true,true,"bridge",bridge_index}},
+        {0,{false,false,"retired",4}}, {1,bridge},
         {2,{true,false,"vanished",3}}, {3,{true,false,"live",2}}};
     unsigned mask = 0;
     @FORWARD@
@@ -95,6 +100,7 @@ unsigned send(bool forward_to_bridge, bool forward_to_network_interfaces,
                 }
             }
         }
+    bridge = network_interfaces_[1];
     return mask;
 }
 int main() {
@@ -130,12 +136,32 @@ int main() {
     lookups = 0;
     for (int i=0; i<100000; ++i) assert(send(true,true) == 3);
     assert(lookups == 300000);
+    // RTM_DELLINK closed the fd. Simulate a lost NEWLINK, 1000 frames/s.
+    bridge.fd = false;
+    absent = true;
+    lookups = activations = 0;
+    for (int ms = 0; ms < 2160000; ++ms) {
+        assert(send(true,false,0,0,1,true) == 0);
+        clock_now += std::chrono::milliseconds(1);
+    }
+    assert(lookups == 41 && activations == 0);
+    absent = false;
+    clock_now += std::chrono::seconds(60);
+    fail = true;
+    assert(send(true,false,0,0,1,true) == 0 && activations == 1);
+    fail = false;
+    clock_now += std::chrono::seconds(59);
+    assert(send(true,false,0,0,1,true) == 0 && activations == 1);
+    clock_now += std::chrono::seconds(1);
+    assert(send(true,false,0,0,1,true) == 1 && activations == 2);
+    assert(bridge.retry_seconds == 1);
+    assert(send(true,false,1,0,1,true) == 0);
 }
 """
-source = fixture.replace("@MONITOR@", monitor).replace("@DELETED@", deleted).replace("@FORWARD@", forward.split("LOG(DEBUG)")[0])
+source = fixture.replace("@MONITOR@", monitor).replace("@DELETED@", deleted).replace("@FORWARD@", forward.split("LOG(DEBUG)")[0].replace("std::chrono::steady_clock::now()", "clock_now"))
 with tempfile.TemporaryDirectory() as directory:
     binary = Path(directory) / "ports"
-    subprocess.run(["c++", "-std=c++17", "-Wall", "-Werror", "-x", "c++", "-",
+    subprocess.run(["c++", "-O2", "-std=c++17", "-Wall", "-Werror", "-x", "c++", "-",
                     "-o", binary], input=source, text=True, check=True)
     subprocess.run([binary], check=True)
 print("RETIRED_PORT_TESTS=PASS")
