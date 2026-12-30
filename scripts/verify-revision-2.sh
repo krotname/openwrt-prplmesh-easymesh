@@ -36,7 +36,7 @@ actual_apk_sha256=${actual_apk_sha256%% *}
 
 metadata=$("$apk_tool" adbdump "$apk_file")
 grep -q '^  name: prplmesh-stock$' <<<"$metadata"
-grep -q '^  version: 6\.0\.1-r7$' <<<"$metadata"
+grep -q '^  version: 6\.3\.1-r1$' <<<"$metadata"
 grep -q "^  arch: $expected_arch$" <<<"$metadata"
 
 extract_root=$(mktemp -d)
@@ -59,11 +59,18 @@ required=(
     opt/prplmesh/bin/beerocks_cli
     opt/prplmesh/bin/beerocks_fronthaul
     opt/prplmesh/bin/ieee1905_transport
-    usr/lib/libbpl.so.6.0.1
-    usr/lib/libbwl.so.6.0.1
+    usr/lib/libbpl.so.6.3.0
+    usr/lib/libbwl.so.6.3.0
 )
 for path in "${required[@]}"; do
     [[ -f "$extract_root/$path" ]] || { echo "Missing payload: $path" >&2; exit 1; }
+done
+# CMake sets VERSION to the upstream release, SOVERSION to its major.
+for lib in libbpl libbwl; do
+    soname="$lib.so.6"
+    [[ $(readlink "$extract_root/usr/lib/$soname") == "$soname.3.0" ]]
+    dynamic=$(LC_ALL=C readelf -d "$extract_root/usr/lib/$soname.3.0")
+    grep -F "(SONAME)" <<<"$dynamic" | grep -F "[$soname]" >/dev/null
 done
 readelf -h "$extract_root/opt/prplmesh/bin/beerocks_controller" |
     grep -q 'Machine:.*AArch64'
@@ -86,4 +93,4 @@ fi
 (cd "$extract_root" && find . -type f -print0 | LC_ALL=C sort -z |
     xargs -0 sha256sum) | diff -u "$payload_manifest" -
 
-printf 'REVISION_7_VERIFY=PASS arch=%s\n' "$expected_arch"
+printf 'PRPLMESH_6_3_1_VERIFY=PASS arch=%s\n' "$expected_arch"

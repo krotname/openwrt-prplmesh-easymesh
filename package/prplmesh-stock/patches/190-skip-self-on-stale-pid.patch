@@ -1,0 +1,11 @@
+--- a/common/beerocks/bcl/source/beerocks_os_utils.cpp
++++ b/common/beerocks/bcl/source/beerocks_os_utils.cpp
+@@ -95,7 +95,7 @@ std::string os_utils::system_call_with_o
+ void os_utils::kill_pid(const std::string &path, const std::string &file_name)
+ {
+     int pid_out;
+-    if (is_pid_running(path, file_name, &pid_out)) {
++    if (is_pid_running(path, file_name, &pid_out) && pid_out != getpid()) {
+         LOG(DEBUG) << __FUNCTION__ << " SIGTERM pid=" << pid_out << std::endl;
+         kill(pid_out, SIGTERM);
+         auto timeout = std::chrono::steady_clock::now() + std::chrono::seconds(15);

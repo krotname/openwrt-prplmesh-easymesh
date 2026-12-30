@@ -1,6 +1,6 @@
 --- a/controller/src/beerocks/master/controller.cpp
 +++ b/controller/src/beerocks/master/controller.cpp
-@@ -48,6 +48,7 @@
+@@ -54,6 +54,7 @@
  #include <tlvf/ieee_1905_1/eMessageType.h>
  #include <tlvf/ieee_1905_1/tlvAlMacAddress.h>
  #include <tlvf/ieee_1905_1/tlvAutoconfigFreqBand.h>
@@ -8,29 +8,17 @@
  #include <tlvf/ieee_1905_1/tlvEndOfMessage.h>
  #include <tlvf/ieee_1905_1/tlvSearchedRole.h>
  #include <tlvf/ieee_1905_1/tlvSupportedFreqBand.h>
-@@ -291,7 +292,7 @@
-     transaction.add_rollback_action([&]() { m_broker_client->clear_handlers(); });
+@@ -354,6 +355,9 @@
+         subscribed_message_types.insert(easymesh_message_types.begin(),
+                                         easymesh_message_types.end());
+     }
++    if (database.config.management_mode == BPL_MGMT_MODE_MULTIAP_CONTROLLER) {
++        subscribed_message_types.insert(ieee1905_1::eMessageType::TOPOLOGY_QUERY_MESSAGE);
++    }
  
      // Subscribe for the reception of CMDU messages that this process is interested in
--    if (!m_broker_client->subscribe(std::set<ieee1905_1::eMessageType>{
-+    std::set<ieee1905_1::eMessageType> subscriptions = {
-             ieee1905_1::eMessageType::ACK_MESSAGE,
-             ieee1905_1::eMessageType::AP_AUTOCONFIGURATION_SEARCH_MESSAGE,
-             ieee1905_1::eMessageType::AP_AUTOCONFIGURATION_WSC_MESSAGE,
-@@ -326,7 +327,11 @@
-             ieee1905_1::eMessageType::TRIGGER_CHANNEL_SWITCH_ANNOUNCEMENT_RESPONSE_MESSAGE,
-             ieee1905_1::eMessageType::EARLY_AP_CAPABILITY_REPORT_MESSAGE,
-             ieee1905_1::eMessageType::AVAILABLE_SPECTRUM_INQUIRY_MESSAGE,
--        })) {
-+    };
-+    if (database.config.management_mode == BPL_MGMT_MODE_MULTIAP_CONTROLLER) {
-+        subscriptions.insert(ieee1905_1::eMessageType::TOPOLOGY_QUERY_MESSAGE);
-+    }
-+    if (!m_broker_client->subscribe(subscriptions)) {
-         LOG(ERROR) << "Failed subscribing to the Bus";
-         return false;
-     }
-@@ -571,6 +576,73 @@
+     if (!m_broker_client->subscribe(subscribed_message_types)) {
+@@ -621,6 +625,73 @@
      if (dst_mac != beerocks::net::network_utils::MULTICAST_1905_MAC_ADDR &&
          dst_mac != database.get_local_bridge_mac()) {
          return false;

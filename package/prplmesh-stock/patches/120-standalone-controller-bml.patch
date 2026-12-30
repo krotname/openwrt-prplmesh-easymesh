@@ -1,24 +1,70 @@
+--- a/controller/src/beerocks/bml/CMakeLists.txt
++++ b/controller/src/beerocks/bml/CMakeLists.txt
+@@ -13,6 +13,10 @@ file(GLOB bml_common_sources
+ # Build the library
+ add_library(${PROJECT_NAME} ${bml_common_sources})
+ target_link_libraries(${PROJECT_NAME} PRIVATE bcl tlvf elpp btlvf)
++if (PRPLMESH_STOCK_OPENWRT_UCI)
++    target_compile_definitions(${PROJECT_NAME} PRIVATE PRPLMESH_STOCK_OPENWRT_UCI)
++    target_link_libraries(${PROJECT_NAME} PRIVATE uci)
++endif()
+ set_target_properties(${PROJECT_NAME} PROPERTIES LINK_FLAGS "-Wl,-z,defs" VERSION ${prplmesh_VERSION} SOVERSION ${prplmesh_VERSION_MAJOR})
+ target_include_directories(${PROJECT_NAME} PRIVATE
+     ${MODULE_PATH}
 --- a/controller/src/beerocks/bml/internal/bml_internal.cpp
 +++ b/controller/src/beerocks/bml/internal/bml_internal.cpp
-@@ -216,8 +216,19 @@
+@@ -15,6 +15,9 @@
+ #include <bcl/beerocks_string_utils.h>
+ #include <bcl/beerocks_utils.h>
+ #include <bcl/network/network_utils.h>
++#ifdef PRPLMESH_STOCK_OPENWRT_UCI
++#include <uci.h>
++#endif
+ #include <easylogging++.h>
  
-     // Connect to the platform manager
-     if (!connect_to_platform()) {
--        LOG(ERROR) << "connect - connect_to_platform failed!";
--        return (-BML_RET_CONNECT_FAIL);
-+        // A standalone wired controller has no local agent/platform manager.
-+        // Only accept this mode after connecting to its existing local UDS.
-+        delete m_sockPlatform;
-+        m_sockPlatform = nullptr;
-+        if (!connect_to_master()) {
-+            LOG(ERROR) << "connect - neither platform manager nor local controller is available";
-+            return (-BML_RET_CONNECT_FAIL);
-+        }
+ #include <beerocks/tlvf/beerocks_message_bml.h>
+@@ -206,6 +209,25 @@ bool bml_internal::initialize(const std:
+     return (true);
+ }
+ 
++#ifdef PRPLMESH_STOCK_OPENWRT_UCI
++static bool standalone_controller()
++{
++    auto ctx = uci_alloc_context();
++    if (!ctx) {
++        return false;
++    }
 +
-+        m_fLocal_Master = true;
-+        m_fOnboarding  = false;
-+        LOG(INFO) << "Connected to standalone local controller";
-+        return (BML_RET_OK);
++    char key[] = "prplmesh.config.management_mode";
++    struct uci_ptr ptr {};
++    const bool standalone = uci_lookup_ptr(ctx, &ptr, key, true) == UCI_OK &&
++                            (ptr.flags & uci_ptr::UCI_LOOKUP_COMPLETE) && ptr.o &&
++                            ptr.o->type == UCI_TYPE_STRING &&
++                            std::string(ptr.o->v.string) == "Multi-AP-Controller";
++    uci_free_context(ctx);
++    return standalone;
++}
++#endif
++
+ int bml_internal::connect(const std::string &beerocks_conf_path)
+ {
+     // Read the config file
+@@ -214,6 +236,18 @@ int bml_internal::connect(const std::str
+         return (-BML_RET_INIT_FAIL);
      }
  
-     /*** get onboarding flag ***/
++#ifdef PRPLMESH_STOCK_OPENWRT_UCI
++    // A standalone controller has no local agent to host the platform socket.
++    if (standalone_controller()) {
++        if (!connect_to_master()) {
++            return -BML_RET_CONNECT_FAIL;
++        }
++        m_fLocal_Master = true;
++        m_fOnboarding   = false;
++        return BML_RET_OK;
++    }
++#endif
++
+     // Connect to the platform manager
+     if (!connect_to_platform()) {
+         LOG(ERROR) << "connect - connect_to_platform failed!";

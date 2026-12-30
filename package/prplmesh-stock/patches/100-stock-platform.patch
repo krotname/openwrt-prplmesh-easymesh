@@ -1,16 +1,16 @@
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -66,6 +66,7 @@
+@@ -74,6 +74,7 @@ option (ENABLE_NBAPI "Build the northbou
  option (ENABLE_VBSS "Build with Virtual BSS support" ON)
  
  option(USE_PRPLMESH_WHM "Use prplMesh Wireless Hardware Manager" ON)
 +option(PRPLMESH_STOCK_OPENWRT_UCI "Build against stock OpenWrt UCI/ubus without Ambiorix or WHM" OFF)
  
- ## Generic checks and defaults
- 
+ option (ENABLE_BEEROCKS_CLI "Build beerocks CLI" ON)
+ option (ENABLE_PRPLMESH_CLI "Build prplMesh CLI" ON)
 --- a/agent/src/beerocks/slave/CMakeLists.txt
 +++ b/agent/src/beerocks/slave/CMakeLists.txt
-@@ -15,11 +15,12 @@
+@@ -15,11 +15,12 @@ file(GLOB beerocks_agent_sources
      ${MODULE_PATH}/tasks/*.c*
      ${MODULE_PATH}/traffic_separation/*.c*
      ${MODULE_PATH}/gate/*.c*
@@ -26,7 +26,7 @@
  
 --- a/agent/src/beerocks/slave/beerocks_agent_main.cpp
 +++ b/agent/src/beerocks/slave/beerocks_agent_main.cpp
-@@ -632,6 +632,20 @@
+@@ -755,6 +755,20 @@ int main(int argc, char *argv[])
              return 1;
          }
      }
@@ -47,19 +47,9 @@
      // beerocks system hang tester
      if (beerocks_slave_conf.enable_system_hang_test == "1") {
  
---- a/common/beerocks/bcl/include/bcl/beerocks_ucc_server_factory.h
-+++ b/common/beerocks/bcl/include/bcl/beerocks_ucc_server_factory.h
-@@ -12,6 +12,7 @@
- #include <bcl/beerocks_event_loop.h>
- #include <bcl/beerocks_ucc_server.h>
- 
-+#include <cstdint>
- #include <memory>
- 
- namespace beerocks {
 --- a/common/beerocks/bwl/shared/nl80211_socket.h
 +++ b/common/beerocks/bwl/shared/nl80211_socket.h
-@@ -21,6 +21,8 @@
+@@ -21,6 +21,8 @@ namespace bwl {
  class nl80211_socket : public nl_genl_socket {
  
  public:
@@ -79,7 +69,7 @@
  
 --- a/controller/src/beerocks/master/beerocks_master_main.cpp
 +++ b/controller/src/beerocks/master/beerocks_master_main.cpp
-@@ -672,6 +672,18 @@
+@@ -681,6 +681,18 @@ int main(int argc, char *argv[])
          }
      }
  
@@ -98,7 +88,7 @@
      std::string base_master_name = std::string(BEEROCKS_CONTROLLER);
  
      //kill running master
-@@ -820,6 +832,25 @@
+@@ -880,6 +892,25 @@ int main(int argc, char *argv[])
          beerocks::btl::create_broker_client_factory(broker_uds_path, event_loop);
      LOG_IF(!broker_client_factory, FATAL) << "Unable to create broker client factory!";
  
@@ -108,17 +98,17 @@
 +    auto transport_config_client = broker_client_factory->create_instance();
 +    if (!transport_config_client) {
 +        LOG(ERROR) << "Unable to create broker client for transport configuration!";
-+        return false;
++        return 1;
 +    }
 +
 +    if (!transport_config_client->configure_al_mac(tlvf::mac_from_string(bridge_info.mac))) {
 +        LOG(ERROR) << "Unable to configure transport AL MAC " << bridge_info.mac;
-+        return false;
++        return 1;
 +    }
 +
 +    if (!transport_config_client->configure_interfaces(bridge_iface, {}, true, true)) {
 +        LOG(ERROR) << "Unable to configure transport bridge " << bridge_iface;
-+        return false;
++        return 1;
 +    }
 +
      son::Controller controller(master_db, std::move(broker_client_factory), std::move(ucc_server),
@@ -126,7 +116,7 @@
  
 --- a/framework/platform/bpl/CMakeLists.txt
 +++ b/framework/platform/bpl/CMakeLists.txt
-@@ -87,19 +87,32 @@
+@@ -88,19 +88,32 @@ if (TARGET_PLATFORM STREQUAL "openwrt")
          add_definitions(-DHAVE_C99)
          set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -std=c99")
  
@@ -170,7 +160,7 @@
  
          find_package(ubus REQUIRED)
  
-@@ -159,11 +172,13 @@
+@@ -160,11 +173,13 @@ else()
  
  endif()
  
@@ -189,7 +179,7 @@
  
  # BPL pwhm DM via wbapi
  if (USE_PRPLMESH_WHM)
-@@ -185,7 +200,7 @@
+@@ -209,7 +224,7 @@ if (USE_PRPLMESH_WHM)
      set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${WBAPI_SOCK}")
  
      list(APPEND BPL_LIBS wbapi)
@@ -198,45 +188,6 @@
      file(GLOB_RECURSE bpl_platform_sources
          ${MODULE_PATH}/*/linux/*.c*
  	    ${MODULE_PATH}/service_prioritization/dummy/service_prio_utils_dummy.c*
-@@ -194,11 +209,13 @@
- endif()
- 
- # BPL configuration via nbapi
--list(FIND bpl_platform_sources ${MODULE_PATH}/cfg/dm/bpl_amx.cpp _index)
--message("bpl_platform_sources: ${bpl_platform_sources}")
--if (_index EQUAL -1)
--    message("APPEND bpl_platform_sources with ${MODULE_PATH}/cfg/dm/bpl_amx.cpp")
--    list(APPEND bpl_platform_sources ${MODULE_PATH}/cfg/dm/bpl_amx.cpp)
-+if (NOT PRPLMESH_STOCK_OPENWRT_UCI)
-+    list(FIND bpl_platform_sources ${MODULE_PATH}/cfg/dm/bpl_amx.cpp _index)
-+    message("bpl_platform_sources: ${bpl_platform_sources}")
-+    if (_index EQUAL -1)
-+        message("APPEND bpl_platform_sources with ${MODULE_PATH}/cfg/dm/bpl_amx.cpp")
-+        list(APPEND bpl_platform_sources ${MODULE_PATH}/cfg/dm/bpl_amx.cpp)
-+    endif()
- endif()
- list(APPEND BPL_LIBS nbapi)
- 
---- a/framework/platform/bpl/cfg/linux/bpl_cfg_ifaces.cpp.in
-+++ b/framework/platform/bpl/cfg/linux/bpl_cfg_ifaces.cpp.in
-@@ -6,6 +6,7 @@
-  * See LICENSE file for more details.
-  */
- 
-+ #include <cstdint>
-  #include <string>
- 
- namespace beerocks {
---- a/framework/platform/bpl/cfg/uci/bpl.cpp
-+++ b/framework/platform/bpl/cfg/uci/bpl.cpp
-@@ -7,6 +7,7 @@
-  */
- 
- #include <bpl/bpl.h>
-+#include <bpl/bpl_amx.h>
- 
- #include <mapf/common/logger.h>
- 
 --- a/framework/platform/bpl/cfg/uci/bpl_cfg.cpp
 +++ b/framework/platform/bpl/cfg/uci/bpl_cfg.cpp
 @@ -16,14 +16,41 @@
@@ -278,10 +229,10 @@
 +    return true;
 +}
 +
- int cfg_get_hostap_iface_steer_vaps(int32_t radio_num,
-                                     char hostap_iface_steer_vaps[BPL_LOAD_STEER_ON_VAPS_LEN])
+ bool bpl_cfg_get_agent_mac(std::string &agent_mac)
  {
-@@ -152,8 +179,8 @@
+     agent_mac = DEFAULT_AGENT_MAC;
+@@ -174,8 +201,8 @@ int cfg_get_dcs_channel_pool(const BPL_W
          return RETURN_ERR;
      }
  
@@ -292,7 +243,7 @@
          return RETURN_ERR;
      }
  
-@@ -1102,8 +1129,12 @@
+@@ -1145,8 +1172,12 @@ bool get_controller_heartbeat_state_time
  
  bool cfg_get_private_bridge_iface(std::string &bridge_iface)
  {
@@ -306,10 +257,18 @@
  }
  
  bool cfg_get_guest_bridge_iface(std::string &bridge_iface)
-@@ -1132,5 +1163,64 @@
+@@ -1175,5 +1206,72 @@ bool cfg_get_traffic_separation_guest_vi
  
  bool cfg_commit_changes() { return uci_commit_changes("prplmesh"); }
  
++bool get_friendly_name(std::string &friendly_name)
++{
++    if (!read_device_info_file("/proc/sys/kernel/hostname", friendly_name)) {
++        return get_model_name(friendly_name);
++    }
++    return true;
++}
++
 +bool get_serial_number(std::string &serial_number)
 +{
 +    if (!read_device_info_file("/sys/firmware/devicetree/base/serial-number", serial_number) &&
@@ -381,7 +340,7 @@
  
  #include <mapf/common/logger.h>
  #include <mapf/common/utils.h>
-@@ -38,6 +39,52 @@
+@@ -38,6 +39,52 @@ int cfg_get_prplmesh_hostapd_ifaces(std:
                                                     (char *)"hostap_iface", hostapd_ifaces);
  }
  
@@ -436,7 +395,7 @@
  {
 --- a/framework/platform/bpl/cfg/uci/bpl_cfg_helper.h
 +++ b/framework/platform/bpl/cfg/uci/bpl_cfg_helper.h
-@@ -26,6 +26,16 @@
+@@ -26,6 +26,16 @@ namespace bpl {
  int cfg_get_prplmesh_hostapd_ifaces(std::unordered_map<std::string, std::string> &hostapd_ifaces);
  
  /**
@@ -455,15 +414,15 @@
   * @param [in] param prplmesh param key string
 --- a/framework/platform/bpl/cfg/uci/bpl_cfg_uci.cpp
 +++ b/framework/platform/bpl/cfg/uci/bpl_cfg_uci.cpp
-@@ -7,6 +7,7 @@
-  */
+@@ -8,6 +8,7 @@
  
  #include "bpl_cfg_uci.h"
-+#include "bpl_cfg_helper.h"
  #include "../../common/utils/utils.h"
++#include "bpl_cfg_helper.h"
  #include <easylogging++.h>
  #include <mapf/common/utils.h>
-@@ -130,6 +131,23 @@
+ 
+@@ -130,6 +131,23 @@ int cfg_uci_get_wireless_from_ifname(enu
          }
      }
  

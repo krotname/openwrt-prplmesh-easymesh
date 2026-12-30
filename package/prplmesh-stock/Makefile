@@ -1,12 +1,15 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=prplmesh-stock
-PKG_VERSION:=6.0.1
-PKG_RELEASE:=7
-PKG_SOURCE:=prplMesh-$(PKG_VERSION).tar.gz
-PKG_SOURCE_URL:=https://gitlab.com/prpl-foundation/prplmesh/prplMesh/-/archive/$(PKG_VERSION)/
-PKG_HASH:=68602c7bdf521de1797c0e58e66bb45cf105726dfd5a75d8429038012e19a702
-PKG_BUILD_DIR:=$(BUILD_DIR)/prplMesh-$(PKG_VERSION)
+PKG_VERSION:=6.3.1
+PKG_RELEASE:=1
+
+# Keep the upstream archive and shared library version independent of the package.
+UPSTREAM_VERSION:=6.3.0
+PKG_SOURCE:=prplMesh-$(UPSTREAM_VERSION).tar.gz
+PKG_SOURCE_URL:=https://gitlab.com/prpl-foundation/prplmesh/prplMesh/-/archive/$(UPSTREAM_VERSION)/
+PKG_HASH:=40503800c34b0836e290922bcf74530093c7e997e59e4f1792c1acbd523d7d54
+PKG_BUILD_DIR:=$(BUILD_DIR)/prplMesh-$(UPSTREAM_VERSION)
 
 HOSTAPD_SOURCE_DATE:=2025.08.26
 HOSTAPD_SOURCE_VERSION:=ca266cc24d8705eb1a2a0857ad326e48b1408b20
@@ -45,7 +48,7 @@ $(eval $(call Download,hostapd))
 define Package/prplmesh-stock
   SECTION:=net
   CATEGORY:=Network
-  TITLE:=prplMesh 6.0.1 for stock OpenWrt UCI and nl80211
+  TITLE:=prplMesh $(UPSTREAM_VERSION) for stock OpenWrt UCI and nl80211
   URL:=https://github.com/krotname/openwrt-prplmesh-easymesh
   DEPENDS:=+libstdcpp +libpthread +librt +libjson-c +libopenssl +libnl-core +libnl-genl +libnl-route +libuci +libubus +libubox
 endef
@@ -98,9 +101,9 @@ CMAKE_OPTIONS += \
 	-DBUILD_AGENT=ON \
 	-DBUILD_CONTROLLER=ON \
 	-DBUILD_TESTS=OFF \
-	-DPRPLMESH_VERSION=$(PKG_VERSION) \
-	-DPRPLMESH_REVISION=stock-openwrt-public-5 \
-	-DBUILD_DATE=2026-12-01_00-00-00 \
+	-DPRPLMESH_VERSION=$(UPSTREAM_VERSION) \
+	-DPRPLMESH_REVISION=stock-openwrt-$(PKG_VERSION)-r$(PKG_RELEASE) \
+	-DBUILD_DATE=$(SOURCE_DATE_EPOCH) \
 	-DCMAKE_INSTALL_PREFIX=/opt/prplmesh \
 	-DPLATFORM_BUILD_DIR=$(BUILD_DIR) \
 	-DPLATFORM_STAGING_DIR=$(STAGING_DIR) \

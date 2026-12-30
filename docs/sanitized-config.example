@@ -15,7 +15,8 @@ controller:
   example_mac: 02:00:00:00:00:01
   operating_system: OpenWrt
   mesh_component: prplMesh
-  mesh_version: 6.0.1
+  mesh_version: 6.3.0
+  openwrt_package: prplmesh-stock 6.3.1-r1
   roles:
     - router
     - dhcp-server
