@@ -36,3 +36,7 @@ Run `bash tests/verify-recipe.sh` and ShellCheck before building both SDK target
 The compatibility verifier dispatches current MediaTek APKs to the full verifier.
 Both verification paths reject files and symbolic links named like replacement
 Wi-Fi daemons. The digest inventory covers regular files.
+
+Optional SSID policy entries are skipped before the controller reserves a TLV child.
+The stock build also skips unavailable data-model writes and treats normal BML
+station visits as debug events.

@@ -1,0 +1,96 @@
+--- a/controller/src/beerocks/master/controller.cpp
++++ b/controller/src/beerocks/master/controller.cpp
+@@ -1364,39 +1364,55 @@
+ {
++    // Optional TLV. Do not reserve an empty radio or leave an unfinished
++    // child in the TLVF builder when the SSID policy is unspecified.
++    bool configured = false;
++    for (const auto &conf : bss_info_confs) {
++        if (conf.hidden_ssid != WSC::eWscVendorExtHiddenSsid::UNSET) {
++            configured = true;
++            break;
++        }
++    }
++    if (!configured) {
++        return true;
++    }
+     auto bss_advanced_configuration = cmdu_tx.addClass<wfa_map::tlvBssAdvancedConfiguration>();
++    if (!bss_advanced_configuration) {
++        LOG(ERROR) << "Failed creating BSS advanced configuration TLV";
++        return false;
++    }
+     auto bss_advanced_configuration_radio = bss_advanced_configuration->create_radios();
+     if (!bss_advanced_configuration_radio) {
+         LOG(ERROR) << "Failed creating bss_advanced_configuration_radio";
+         return false;
+     }
+     LOG(DEBUG) << "Adding BSS Advanced configuration tlv for radio " << ruid;
+     bss_advanced_configuration_radio->ruid() = ruid;
+     for (auto &bss_info_conf : bss_info_confs) {
++        if (bss_info_conf.hidden_ssid == WSC::eWscVendorExtHiddenSsid::UNSET) {
++            LOG(DEBUG) << "hidden_ssid is set to UNSET, skipping BSS, BSSID="
++                       << bss_info_conf.bssid;
++            continue;
++        }
+         auto bss_advanced_configuration_bss = bss_advanced_configuration_radio->create_bsss();
+         if (!bss_advanced_configuration_bss) {
+             LOG(ERROR) << "Failed creating bss_advanced_configuration_bss";
+             return false;
+-        }
+-        if (bss_info_conf.hidden_ssid == WSC::eWscVendorExtHiddenSsid::UNSET) {
+-            LOG(DEBUG) << "hidden_ssid is set to UNSET, skipping BSS, BSSID="
+-                       << bss_info_conf.bssid;
+-            continue;
+         }
+ 
+         bss_advanced_configuration_bss->bssid()     = beerocks::net::network_utils::ZERO_MAC;
+         bss_advanced_configuration_bss->bss_index() = bss_info_conf.bss_index;
+         bss_advanced_configuration_bss->bss_infos().ssid_advertisement =
+             bss_info_conf.hidden_ssid == WSC::eWscVendorExtHiddenSsid::ENABLED ? 0 : 1;
+ 
+         if (!bss_advanced_configuration_radio->add_bsss(
+                 std::move(bss_advanced_configuration_bss))) {
+             LOG(ERROR) << "add_bsss failed for bss index: " << bss_info_conf.bss_index;
+             return false;
+         }
+     }
+     if (!bss_advanced_configuration->add_radios(std::move(bss_advanced_configuration_radio))) {
+         LOG(ERROR) << "add_radios failed for ruid:" << ruid;
+         return false;
+     }
+ 
+     return true;
+ }
+--- a/controller/src/beerocks/master/db/db.cpp
++++ b/controller/src/beerocks/master/db/db.cpp
+@@ -389,4 +389,8 @@
+     agent->parent_mac = parent_mac;
+ 
++#ifndef ENABLE_NBAPI
++    // The dummy backend cannot create Device instances.
++    return agent;
++#endif
+     auto data_model_path = dm_add_device_element(mac);
+     if (data_model_path.empty()) {
+@@ -7087,6 +7091,10 @@
+         return false;
+     }
+ 
++    if (radio->dm_path.empty()) {
++        return true;
++    }
++
+     for (int i = 0; i < Agent::operatingClassProfileIndex::OPERATING_CLASS_MAX_BW; i++) {
+         if (radio->current_operating_class_profile[i].op_class == 0) {
+             set_dm_current_op_class(radio_mac, i, 0, 0, 0);
+--- a/controller/src/beerocks/master/db/network_map.cpp
++++ b/controller/src/beerocks/master/db/network_map.cpp
+@@ -116,6 +116,6 @@
+                     const auto &station = station_pair.second;
+-                    LOG(ERROR) << "Handling station " << station->mac;
++                    LOG(DEBUG) << "Handling station " << station->mac;
+                     if (station->state != beerocks::STATE_CONNECTED) {
+-                        LOG(ERROR) << "STA: " << station->mac << " not connected!";
++                        LOG(DEBUG) << "STA: " << station->mac << " not connected!";
+                         continue;
+                     }
