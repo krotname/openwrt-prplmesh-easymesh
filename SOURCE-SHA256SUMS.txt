@@ -7,3 +7,4 @@ fcc9711e304a2c648fc02efeec924696946bd9bf4888cb96459025d89a68bfb0  package/prplme
 3b4342dfc996225b4c2ada011e4c870973f5af042955bc7ab1df5c8eea4dffe0  package/prplmesh-stock/patches/120-standalone-controller-bml.patch
 b00e79c48e2df2014fb1c81cdda8a622292e84fd4f6f851ee48cfdab24e6c33e  package/prplmesh-stock/patches/130-standalone-wired-topology.patch
 3c1969d41af4d5d6083f483db30adbe9cfd1a91106a8ef5ca4e19f919a2ac0dc  package/prplmesh-stock/patches/140-retired-bridge-ports.patch
+e4f2256e6c8672e8d9c494c56f751416391123d4e69dc06ec8784ba4fb75f233  package/prplmesh-stock/patches/150-controller-optional-fields.patch

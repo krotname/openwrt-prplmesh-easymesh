@@ -16,13 +16,15 @@ grep -qxF 'HOSTAPD_MIRROR_HASH:=59ac677093f524ff98588abd9f33805a336a6e929d681422
 
 mapfile -t project_patches < <(find "$package_dir/patches" -maxdepth 1 \
     -type f -name '*.patch' -printf '%f\n' | sort)
-[[ ${#project_patches[@]} -eq 5 ]]
+[[ ${#project_patches[@]} -eq 6 ]]
 [[ ${project_patches[0]} == 100-stock-platform.patch ]]
 [[ ${project_patches[1]} == 110-stock-wifi-hardening.patch ]]
 [[ ${project_patches[2]} == 120-standalone-controller-bml.patch ]]
 [[ ${project_patches[3]} == 130-standalone-wired-topology.patch ]]
 [[ ${project_patches[4]} == 140-retired-bridge-ports.patch ]]
 
+[[ ${project_patches[5]} == 150-controller-optional-fields.patch ]]
+python3 "$script_dir/bss-fields.py"
 config="$package_dir/files/prplmesh.config"
 grep -q "option enabled '0'" "$config"
 [[ $(grep -c "option ssid 'REPLACE_WITH_SSID'" "$config") -eq 3 ]]
