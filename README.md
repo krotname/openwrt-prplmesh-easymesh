@@ -1,10 +1,10 @@
 # Budget Wi-Fi 7 Mesh on OpenWrt: Xiaomi AX6S and Mercusys
 
-[v6.3.1 · OpenWrt 25.12.5 · prplmesh-stock 6.3.1-r1 · prplMesh 6.3.0](docs/release-6.3.1.md)
+[v6.3.2 · OpenWrt 25.12.5 · prplmesh-stock 6.3.2-r1 · prplMesh 6.3.0](docs/release-6.3.2.md)
 
-[Upgrade from 6.0.1-r7](docs/release-6.3.1.md#upgrade) · [Обновление с 6.0.1-r7](docs/release-6.3.1.md#обновление) · [Previous release](docs/revision-7.md)
+[Upgrade from 6.3.1-r1 or 6.0.1-r7](docs/release-6.3.2.md#upgrade) · [Обновление с 6.3.1-r1 или 6.0.1-r7](docs/release-6.3.2.md#обновление) · [Previous release](docs/revision-7.md)
 
-The field reports below describe earlier builds, not acceptance tests for v6.3.1.
+The field reports below describe earlier builds, not acceptance tests for v6.3.2.
 
 [English](README.en.md)
 
@@ -74,7 +74,7 @@ The public build recipe therefore does four useful things:
 3. applies a minimal, reviewable patch series;
 4. verifies that the package does not replace `wpad`, `hostapd` or `wpa_supplicant`.
 
-Use the [current recipe](package/prplmesh-stock/Makefile) and [patches](package/prplmesh-stock/patches/) for v6.3.1. The [original build notes](docs/revision-1.md) apply only to v1.0.0.
+Use the [current recipe](package/prplmesh-stock/Makefile) and [patches](package/prplmesh-stock/patches/) for v6.3.2. The [original build notes](docs/revision-1.md) apply only to v1.0.0.
 
 ## Install or rebuild
 

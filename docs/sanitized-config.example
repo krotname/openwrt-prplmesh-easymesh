@@ -16,7 +16,7 @@ controller:
   operating_system: OpenWrt
   mesh_component: prplMesh
   mesh_version: 6.3.0
-  openwrt_package: prplmesh-stock 6.3.1-r1
+  openwrt_package: prplmesh-stock 6.3.2-r1
   roles:
     - router
     - dhcp-server

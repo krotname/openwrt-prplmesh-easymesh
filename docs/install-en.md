@@ -1,8 +1,8 @@
 # Installing `prplmesh-stock` on OpenWrt
 
-[v6.3.1 · OpenWrt 25.12.5 · prplmesh-stock 6.3.1-r1 · prplMesh 6.3.0](release-6.3.1.md)
+[v6.3.2 · OpenWrt 25.12.5 · prplmesh-stock 6.3.2-r1 · prplMesh 6.3.0](release-6.3.2.md)
 
-**[Install or upgrade from 6.0.1-r7](release-6.3.1.md#upgrade).** The examples below document AX6S v1.0.0 and NanoPi R28S v1.1.0. Do not use their download or install commands for v6.3.1.
+**[Install or upgrade from 6.3.1-r1 or 6.0.1-r7](release-6.3.2.md#upgrade).** The examples below document AX6S v1.0.0 and NanoPi R28S v1.1.0. Do not use their download or install commands for v6.3.2.
 
 ## Archive: v1.0.0 and v1.1.0
 
