@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=prplmesh-stock
-PKG_VERSION:=6.3.1
+PKG_VERSION:=6.3.2
 PKG_RELEASE:=1
 
 # Keep the upstream archive and shared library version independent of the package.

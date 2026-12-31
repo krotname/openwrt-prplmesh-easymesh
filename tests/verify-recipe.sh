@@ -7,7 +7,7 @@ package_dir="$repo_root/package/prplmesh-stock"
 
 grep -qxF 'UPSTREAM_VERSION:=6.3.0' "$package_dir/Makefile"
 grep -qF -- "-DPRPLMESH_VERSION=\$(UPSTREAM_VERSION)" "$package_dir/Makefile"
-grep -qxF 'PKG_VERSION:=6.3.1' "$package_dir/Makefile"
+grep -qxF 'PKG_VERSION:=6.3.2' "$package_dir/Makefile"
 grep -qxF 'PKG_RELEASE:=1' "$package_dir/Makefile"
 grep -qxF 'PKG_HASH:=40503800c34b0836e290922bcf74530093c7e997e59e4f1792c1acbd523d7d54' \
     "$package_dir/Makefile"
@@ -46,9 +46,9 @@ fi
 
 (cd "$repo_root" && sha256sum -c SOURCE-SHA256SUMS.txt)
 for builder in "$repo_root"/scripts/build-revision-*.sh; do
-    grep -qF 'prplmesh-stock-6.3.1-r1.apk' "$builder"
+    grep -qF 'prplmesh-stock-6.3.2-r1.apk' "$builder"
 done
-grep -qF 'version: 6.3.1-r1' "$repo_root/scripts/verify-revision-1.sh"
+grep -qF 'version: 6.3.2-r1' "$repo_root/scripts/verify-revision-1.sh"
 bash "$script_dir/payload-links.sh"
 bash "$script_dir/controller-mode.sh"
 bash "$script_dir/isolated-build-wrapper.sh"
@@ -56,4 +56,4 @@ bash "$script_dir/collect-dist-safety.sh"
 bash "$script_dir/config-migration.sh"
 bash "$script_dir/wired-topology.sh"
 python3 "$script_dir/retired-ports.py"
-printf 'PRPLMESH_6_3_1_RECIPE=PASS\n'
+printf 'PRPLMESH_6_3_2_RECIPE=PASS\n'

@@ -36,7 +36,7 @@ actual_apk_sha256=${actual_apk_sha256%% *}
 
 metadata=$("$apk_tool" adbdump "$apk_file")
 grep -q '^  name: prplmesh-stock$' <<<"$metadata"
-grep -q '^  version: 6\.3\.1-r1$' <<<"$metadata"
+grep -q '^  version: 6\.3\.2-r1$' <<<"$metadata"
 grep -q "^  arch: $expected_arch$" <<<"$metadata"
 
 extract_root=$(mktemp -d)
@@ -93,4 +93,4 @@ fi
 (cd "$extract_root" && find . -type f -print0 | LC_ALL=C sort -z |
     xargs -0 sha256sum) | diff -u "$payload_manifest" -
 
-printf 'PRPLMESH_6_3_1_VERIFY=PASS arch=%s\n' "$expected_arch"
+printf 'PRPLMESH_6_3_2_VERIFY=PASS arch=%s\n' "$expected_arch"
